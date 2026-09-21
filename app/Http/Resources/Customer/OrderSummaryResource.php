@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Resources\Customer;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * طلب العميل - ملخص (للائحة الطلبات).
+ *
+ * @mixin \App\Models\Order
+ */
+class OrderSummaryResource extends JsonResource
+{
+    /**
+     * Transform the resource into an array.
+     *
+     * @param  \Illuminate\Http\Request  $request
+     * @return array<string, mixed>
+     */
+    public function toArray($request)
+    {
+        return [
+            'id' => $this->id,
+            'order_number' => $this->order_number,
+            'status' => $this->status,
+            'status_label' => $this->status->label(),
+            'payment_status' => $this->payment_status,
+            'payment_status_label' => $this->payment_status->label(),
+            'total_amount' => $this->total_amount,
+            'created_at' => $this->created_at,
+            // We might want to show the address label for quick reference
+            'address_label' => $this->address_label,
+        ];
+    }
+}
