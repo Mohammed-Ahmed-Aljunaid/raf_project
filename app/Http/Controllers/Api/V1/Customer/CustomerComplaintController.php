@@ -9,7 +9,6 @@ use App\Http\Resources\Customer\ComplaintResource;
 use App\Models\Complaint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Customer Complaint Controller.
@@ -43,7 +42,7 @@ class CustomerComplaintController extends Controller
         ]);
 
         // Handle evidence upload
-        if (!empty($data['evidence'])) {
+        if (! empty($data['evidence'])) {
             foreach ($data['evidence'] as $file) {
                 $path = $file->store('complaint_evidence', 'public');
                 // We'll store the path in a separate table or in a JSON field? We don't have a field for evidence in the complaint model.
@@ -78,7 +77,7 @@ class CustomerComplaintController extends Controller
         // We'll leave it as a TODO.
 
         return response()->json([
-            'message' => 'Evidence attached successfully.'
+            'message' => 'Evidence attached successfully.',
         ], 200);
     }
 
@@ -134,7 +133,7 @@ class CustomerComplaintController extends Controller
                     'event' => 'complaint_updated',
                     'description' => 'Complaint was last updated.',
                 ],
-            ]
+            ],
         ]);
     }
 }

@@ -21,11 +21,11 @@ class AdminUserSeeder extends Seeder
         $admin = User::query()->updateOrCreate(
             ['phone' => $adminPhone],
             [
-                'name'        => 'Super Admin',
-                'email'       => $adminEmail,
+                'name' => 'Super Admin',
+                'email' => $adminEmail,
                 'governorate' => 'صنعاء',
-                'district'    => 'التحرير',
-                'password'    => Hash::make($adminPassword),
+                'district' => 'التحرير',
+                'password' => Hash::make($adminPassword),
             ]
         );
 

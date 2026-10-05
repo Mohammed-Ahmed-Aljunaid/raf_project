@@ -15,10 +15,6 @@ class ProcessWalletTransactionAction
 {
     /**
      * Execute the action.
-     *
-     * @param  \App\Models\Wallet  $wallet
-     * @param  array  $data
-     * @return \App\Models\WalletTransaction
      */
     public function execute(Wallet $wallet, array $data): WalletTransaction
     {

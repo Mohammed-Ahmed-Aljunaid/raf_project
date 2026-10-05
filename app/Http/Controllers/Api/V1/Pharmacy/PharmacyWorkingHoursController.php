@@ -25,7 +25,7 @@ class PharmacyWorkingHoursController extends Controller
         $pharmacy = Auth::user();
 
         // Ensure the user is a pharmacy
-        if (!$pharmacy || !$pharmacy->hasRole('pharmacy')) {
+        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
             return response()->json([
                 'message' => 'Unauthorized',
             ], 403);
@@ -48,7 +48,7 @@ class PharmacyWorkingHoursController extends Controller
         $pharmacy = Auth::user();
 
         // Ensure the user is a pharmacy
-        if (!$pharmacy || !$pharmacy->hasRole('pharmacy')) {
+        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
             return response()->json([
                 'message' => 'Unauthorized',
             ], 403);
@@ -74,7 +74,7 @@ class PharmacyWorkingHoursController extends Controller
         $pharmacy = Auth::user();
 
         // Ensure the user is a pharmacy
-        if (!$pharmacy || !$pharmacy->hasRole('pharmacy')) {
+        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
             return response()->json([
                 'message' => 'Unauthorized',
             ], 403);
@@ -82,7 +82,7 @@ class PharmacyWorkingHoursController extends Controller
 
         // Toggle the order acceptance
         $pharmacy->update([
-            'order_acceptance' => !$pharmacy->order_acceptance,
+            'order_acceptance' => ! $pharmacy->order_acceptance,
         ]);
 
         return response()->json([

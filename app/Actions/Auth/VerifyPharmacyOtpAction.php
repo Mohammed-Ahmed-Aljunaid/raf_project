@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Actions\Auth;
 
 use App\Models\Pharmacy;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -17,8 +17,8 @@ class VerifyPharmacyOtpAction
     /**
      * Handle the request.
      *
-     * @param  string  $phone The pharmacy phone number
-     * @param  string  $otp The OTP provided by the user
+     * @param  string  $phone  The pharmacy phone number
+     * @param  string  $otp  The OTP provided by the user
      * @return array<string, mixed>
      */
     public function execute(string $phone, string $otp): array
@@ -34,14 +34,14 @@ class VerifyPharmacyOtpAction
         // Determine which OTP to use: cache for new pharmacy (not yet in db), database for existing
         $hashedOtp = $hashedOtpFromCache ?? $hashedOtpFromDb;
 
-        if (!$hashedOtp) {
+        if (! $hashedOtp) {
             throw ValidationException::withMessages([
                 'otp' => ['OTP has expired or was not sent.'],
             ]);
         }
 
         // Check if the provided OTP matches the hashed OTP
-        if (!Hash::check($otp, $hashedOtp)) {
+        if (! Hash::check($otp, $hashedOtp)) {
             throw ValidationException::withMessages([
                 'otp' => ['Invalid OTP.'],
             ]);
@@ -52,6 +52,7 @@ class VerifyPharmacyOtpAction
             // Existing pharmacy: clear the OTP hash and expiry (or set to null) after successful verification?
             // We'll clear the OTP fields to prevent reuse.
             $pharmacy->update([
+                'phone_verified_at' => now(),
                 'otp_code_hash' => null,
                 'otp_expires_at' => null,
             ]);

@@ -6,10 +6,8 @@ namespace App\Http\Controllers\Api\V1\Customer;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\ManageInsuranceRequest;
-use App\Actions\Pharmacy\AddInsuranceAction; // We'll create this later, but for now we can use a generic action or create a customer-specific one.
 use App\Http\Resources\Customer\InsuranceResource;
 use App\Models\Insurance;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 

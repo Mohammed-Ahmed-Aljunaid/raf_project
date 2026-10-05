@@ -14,8 +14,7 @@ class ReadPrescriptionAnalyzeAction
     /**
      * Execute the action.
      *
-     * @param  string  $filePath
-     * @return array   The analysis results.
+     * @return array The analysis results.
      */
     public function execute(string $filePath): array
     {
@@ -23,7 +22,7 @@ class ReadPrescriptionAnalyzeAction
         // In a real scenario, we would call an AI/OCR service to analyze the image.
 
         // Check if the file exists
-        if (!Storage::disk('public')->exists($filePath)) {
+        if (! Storage::disk('public')->exists($filePath)) {
             throw new \Exception('File not found.');
         }
 

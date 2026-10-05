@@ -4,16 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Customer;
 
+use App\Actions\Customer\CreateOrderFromReaderPrescriptionAction;
+use App\Actions\Customer\ReadPrescriptionAnalyzeAction;
+use App\Actions\Customer\ReadPrescriptionUploadAction;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Customer\ReadPrescriptionUploadRequest;
 use App\Http\Requests\Customer\ReadPrescriptionAnalyzeRequest;
 use App\Http\Requests\Customer\ReadPrescriptionConvertToOrderRequest;
-use App\Actions\Customer\ReadPrescriptionUploadAction;
-use App\Actions\Customer\ReadPrescriptionAnalyzeAction;
-use App\Actions\Customer\CreateOrderFromReaderPrescriptionAction;
+use App\Http\Requests\Customer\ReadPrescriptionUploadRequest;
 use App\Http\Resources\Customer\PrescriptionReadResource;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Storage;
 
 /**
  * Prescription Reader Controller (standalone service).
@@ -35,7 +34,7 @@ class PrescriptionReaderController extends Controller
      */
     public function analyze(ReadPrescriptionAnalyzeRequest $request, ReadPrescriptionAnalyzeAction $action)
     {
-        $filePath = 'temporary/prescriptions/' . basename($request->input('file_path'));
+        $filePath = 'temporary/prescriptions/'.basename($request->input('file_path'));
         $analysisResults = $action->execute($filePath);
 
         // Cache the analysis results for 1 hour (or until conversion)
@@ -53,10 +52,10 @@ class PrescriptionReaderController extends Controller
      */
     public function results(ReadPrescriptionAnalyzeRequest $request)
     {
-        $filePath = 'temporary/prescriptions/' . basename($request->input('file_path'));
+        $filePath = 'temporary/prescriptions/'.basename($request->input('file_path'));
         $analysisResults = Cache::get($filePath);
 
-        if (!$analysisResults) {
+        if (! $analysisResults) {
             abort(404, 'Analysis results not found.');
         }
 
@@ -72,7 +71,7 @@ class PrescriptionReaderController extends Controller
      */
     public function convertToOrder(ReadPrescriptionConvertToOrderRequest $request, CreateOrderFromReaderPrescriptionAction $action)
     {
-        $filePath = 'temporary/prescriptions/' . basename($request->input('file_path'));
+        $filePath = 'temporary/prescriptions/'.basename($request->input('file_path'));
         $order = $action->execute($filePath);
 
         return response()->json([

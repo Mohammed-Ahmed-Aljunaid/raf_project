@@ -6,7 +6,6 @@ namespace App\Actions\Customer;
 
 use App\Models\Wallet;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 
 /**
  * Link a wallet to the customer.
@@ -15,10 +14,6 @@ class LinkWalletAction
 {
     /**
      * Execute the action.
-     *
-     * @param  string  $provider
-     * @param  string  $accountNumber
-     * @return \App\Models\Wallet
      */
     public function execute(string $provider, string $accountNumber): Wallet
     {

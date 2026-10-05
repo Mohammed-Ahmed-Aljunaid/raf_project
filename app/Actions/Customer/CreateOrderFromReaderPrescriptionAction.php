@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace App\Actions\Customer;
 
-use App\Models\Order;
-use App\Models\Prescription;
-use App\Models\OrderItem;
 use App\Enums\OrderSourceType;
+use App\Enums\OrderStatus;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Prescription;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Create an order from a prescription reader result.
@@ -20,16 +20,13 @@ class CreateOrderFromReaderPrescriptionAction
 {
     /**
      * Execute the action.
-     *
-     * @param  string  $filePath
-     * @return \App\Models\Order
      */
     public function execute(string $filePath): Order
     {
         // Retrieve analysis results from cache
         $analysisResults = Cache::get($filePath);
 
-        if (!$analysisResults) {
+        if (! $analysisResults) {
             throw new \Exception('Analysis results not found for the given file path.');
         }
 
@@ -78,7 +75,7 @@ class CreateOrderFromReaderPrescriptionAction
         $order = Order::create([
             'customer_id' => Auth::id(),
             'prescription_id' => $prescription->id,
-            'status' => \App\Enums\OrderStatus::Pending->value,
+            'status' => OrderStatus::Pending->value,
             'order_number' => $this->generateOrderNumber(),
             'subtotal' => 0.00, // Will be calculated later
             'delivery_fee' => 0.00, // Will be calculated later
@@ -99,13 +96,11 @@ class CreateOrderFromReaderPrescriptionAction
 
     /**
      * Generate a unique order number.
-     *
-     * @return string
      */
     protected function generateOrderNumber(): string
     {
         // We'll generate a simple order number for now.
         // In a real scenario, we might want to use a sequence or a more complex method.
-        return 'ORD-' . now()->timestamp . '-' . rand(1000, 9999);
+        return 'ORD-'.now()->timestamp.'-'.rand(1000, 9999);
     }
 }

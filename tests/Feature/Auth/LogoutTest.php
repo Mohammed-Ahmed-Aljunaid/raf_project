@@ -21,23 +21,23 @@ class LogoutTest extends TestCase
     private function getToken(string $phone = '+967700000006'): string
     {
         $res = $this->postJson('/api/v1/auth/register', [
-            'name'                  => 'مستخدم',
-            'phone'                 => $phone,
-            'governorate'           => 'صنعاء',
-            'district'              => 'التحرير',
-            'password'              => 'Password123!',
+            'name' => 'مستخدم',
+            'phone' => $phone,
+            'governorate' => 'صنعاء',
+            'district' => 'التحرير',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
         ]);
 
         $otp = $res->json('data.dev_otp');
 
         $this->postJson('/api/v1/auth/verify-otp', [
-            'phone'    => $phone,
+            'phone' => $phone,
             'otp_code' => $otp,
         ]);
 
         return $this->postJson('/api/v1/auth/login', [
-            'phone'    => $phone,
+            'phone' => $phone,
             'password' => 'Password123!',
         ])->json('data.token');
     }

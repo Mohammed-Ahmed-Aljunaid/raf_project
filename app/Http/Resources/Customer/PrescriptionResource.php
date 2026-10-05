@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Customer;
 
+use App\Models\Prescription;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * وصفة طبية للموارد.
  *
- * @mixin \App\Models\Prescription
+ * @mixin Prescription
  */
 class PrescriptionResource extends JsonResource
 {
     /**
      * Transform the resource into an array.
      *
-     * @param  \Illuminate\Http\Request  $request
+     * @param  Request  $request
      * @return array<string, mixed>
      */
     public function toArray($request)

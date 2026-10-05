@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('wallets', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->onDelete('cascade');
-            $table->enum('provider', ['jeeb','kuraimi','one_cash','floosak','jawwal_pay','cash','other',]);
+            $table->enum('provider', ['jeeb', 'kuraimi', 'one_cash', 'floosak', 'jawwal_pay', 'cash', 'other']);
             $table->string('account_number'); // e.g., phone number or wallet ID
             $table->decimal('balance', 10, 2)->default(0.00);
             $table->timestamps();

@@ -26,7 +26,7 @@ class PharmacyProfileController extends Controller
         $pharmacy = Auth::user();
 
         // Ensure the user is a pharmacy
-        if (!$pharmacy || !$pharmacy->hasRole('pharmacy')) {
+        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
             return response()->json([
                 'message' => 'Unauthorized',
             ], 403);
@@ -34,8 +34,8 @@ class PharmacyProfileController extends Controller
 
         // Return the pharmacy resource
         return (new PharmacyResource($pharmacy))
-                    ->response()
-                    ->setStatusCode(200);
+            ->response()
+            ->setStatusCode(200);
     }
 
     /**
@@ -49,7 +49,7 @@ class PharmacyProfileController extends Controller
         $pharmacy = Auth::user();
 
         // Ensure the user is a pharmacy
-        if (!$pharmacy || !$pharmacy->hasRole('pharmacy')) {
+        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
             return response()->json([
                 'message' => 'Unauthorized',
             ], 403);
@@ -60,7 +60,7 @@ class PharmacyProfileController extends Controller
 
         // Return the updated pharmacy resource
         return (new PharmacyResource($pharmacy->fresh()))
-                    ->response()
-                    ->setStatusCode(200);
+            ->response()
+            ->setStatusCode(200);
     }
 }

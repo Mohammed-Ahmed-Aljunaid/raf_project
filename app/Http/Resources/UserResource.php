@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Enums\UserStatus;
+use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -15,36 +18,36 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * - يثبّت شكل الاستجابة (Flutter يعتمد عليه)
  * - إذا أضفنا حقلاً جديداً في users، لن يظهر تلقائياً هنا
  *
- * @mixin \App\Models\User
+ * @mixin User
  */
 class UserResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
         return [
-            'id'                => $this->id,
-            'name'              => $this->name,
-            'phone'             => $this->phone,
-            'email'             => $this->email,
-            'governorate'       => $this->governorate,
-            'district'          => $this->district,
+            'id' => $this->id,
+            'name' => $this->name,
+            'phone' => $this->phone,
+            'email' => $this->email,
+            'governorate' => $this->governorate,
+            'district' => $this->district,
 
             // نعيد قيمة الـ Enum كنص (active/pending/suspended)
-            'status'            => $this->status instanceof \App\Enums\UserStatus
+            'status' => $this->status instanceof UserStatus
                                     ? $this->status->value
                                     : $this->status,
 
             // هل الهاتف مُفعّل؟
-            'phone_verified'    => $this->isPhoneVerified(),
+            'phone_verified' => $this->isPhoneVerified(),
 
             // وقت التحقق (بصيغة ISO 8601 لـ Flutter)
             'phone_verified_at' => $this->dateToIso($this->phone_verified_at),
 
             // أدوار المستخدم (من Spatie)
-            'roles'             => $this->getRoleNames(),
+            'roles' => $this->getRoleNames(),
 
-            'created_at'        => $this->dateToIso($this->created_at),
-            'updated_at'        => $this->dateToIso($this->updated_at),
+            'created_at' => $this->dateToIso($this->created_at),
+            'updated_at' => $this->dateToIso($this->updated_at),
         ];
     }
 
@@ -52,7 +55,6 @@ class UserResource extends JsonResource
      * Convert a date value to ISO 8601 string.
      *
      * @param  mixed  $date
-     * @return string|null
      */
     private function dateToIso($date): ?string
     {
@@ -60,8 +62,8 @@ class UserResource extends JsonResource
             return null;
         }
 
-        /** @phpstan-var \Carbon\Carbon $date */
-        $date = \Carbon\Carbon::parse($date);
+        /** @phpstan-var Carbon $date */
+        $date = Carbon::parse($date);
 
         return $date->toIso8601String();
     }

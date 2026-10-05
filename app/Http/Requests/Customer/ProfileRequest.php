@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Customer;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -22,16 +23,16 @@ class ProfileRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
             'name' => ['sometimes', 'string', 'max:255'],
-            'phone' => ['sometimes', 'string', 'max:20', 'unique:users,phone,' . $this->user()->id],
+            'phone' => ['sometimes', 'string', 'max:20', 'unique:users,phone,'.$this->user()->id],
             'governorate' => ['sometimes', 'string', 'max:100'],
             'district' => ['sometimes', 'string', 'max:100'],
-            'email' => ['sometimes', 'email', 'max:255', 'unique:users,email,' . $this->user()->id],
+            'email' => ['sometimes', 'email', 'max:255', 'unique:users,email,'.$this->user()->id],
             'password' => ['sometimes', 'string', 'min:8', 'confirmed'],
         ];
     }

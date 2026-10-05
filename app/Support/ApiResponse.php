@@ -16,11 +16,12 @@ final class ApiResponse
         return response()->json([
             'success' => true,
             'message' => $message,
-            'data'    => $data,
-            'errors'  => null,
+            'data' => $data,
+            'errors' => null,
         ], $status, [], JSON_UNESCAPED_UNICODE);
     }
-// [], JSON_UNESCAPED_UNICODE هذا السطر بالذات هو الذي يحول ما داخل محتوى الرسالة من رموز إلى اللغة العربية ويظهر الرسالةالمكتوبة بنجاح 
+
+    // [], JSON_UNESCAPED_UNICODE هذا السطر بالذات هو الذي يحول ما داخل محتوى الرسالة من رموز إلى اللغة العربية ويظهر الرسالةالمكتوبة بنجاح
     public static function error(
         string $message,
         ?array $errors = null,
@@ -29,8 +30,16 @@ final class ApiResponse
         return response()->json([
             'success' => false,
             'message' => $message,
-            'data'    => null,
-            'errors'  => $errors,
+            'data' => null,
+            'errors' => $errors,
         ], $status, [], JSON_UNESCAPED_UNICODE);
+    }
+
+    public static function validationError(
+        array $errors,
+        string $message = 'خطأ في التحقق من البيانات.',
+        int $status = 422
+    ): JsonResponse {
+        return self::error($message, $errors, $status);
     }
 }

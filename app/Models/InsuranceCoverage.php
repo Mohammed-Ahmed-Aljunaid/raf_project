@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * InsuranceCoverage model.
@@ -80,7 +78,7 @@ class InsuranceCoverage extends Model
     /**
      * Calculate the patient responsibility for a given medication cost.
      *
-     * @param float $medicationCost The total cost of the medication
+     * @param  float  $medicationCost  The total cost of the medication
      * @return float The amount the patient needs to pay
      */
     public function calculatePatientResponsibility(float $medicationCost): float

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PharmacyStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -35,8 +36,8 @@ return new class extends Migration
             // شبكات التأمين وحالة الحساب
             $table->text('insurance_networks')->nullable();
             $table->string('status')
-            ->default(\App\Enums\PharmacyStatus::UnderReview->value)
-            ->index();
+                ->default(PharmacyStatus::UnderReview->value)
+                ->index();
 
             // حقول التحقق من رقم الهاتف (OTP)
             $table->string('otp_code_hash')->nullable();

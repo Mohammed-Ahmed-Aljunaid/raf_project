@@ -21,16 +21,16 @@ class VerifyOtpTest extends TestCase
     private function registerAndGetOtp(string $phone = '+967700000002'): array
     {
         $res = $this->postJson('/api/v1/auth/register', [
-            'name'                  => 'مستخدم تجريبي',
-            'phone'                 => $phone,
-            'governorate'           => 'صنعاء',
-            'district'              => 'التحرير',
-            'password'              => 'Password123!',
+            'name' => 'مستخدم تجريبي',
+            'phone' => $phone,
+            'governorate' => 'صنعاء',
+            'district' => 'التحرير',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
         ]);
 
         return [
-            'phone'   => $phone,
+            'phone' => $phone,
             'dev_otp' => $res->json('data.dev_otp'),
         ];
     }
@@ -41,7 +41,7 @@ class VerifyOtpTest extends TestCase
         $data = $this->registerAndGetOtp();
 
         $res = $this->postJson('/api/v1/auth/verify-otp', [
-            'phone'    => $data['phone'],
+            'phone' => $data['phone'],
             'otp_code' => $data['dev_otp'],
         ]);
 
@@ -56,7 +56,7 @@ class VerifyOtpTest extends TestCase
         $data = $this->registerAndGetOtp();
 
         $res = $this->postJson('/api/v1/auth/verify-otp', [
-            'phone'    => $data['phone'],
+            'phone' => $data['phone'],
             'otp_code' => '000000',
         ]);
 
@@ -68,7 +68,7 @@ class VerifyOtpTest extends TestCase
     public function test_unknown_phone_returns_404(): void
     {
         $res = $this->postJson('/api/v1/auth/verify-otp', [
-            'phone'    => '+967799999999',
+            'phone' => '+967799999999',
             'otp_code' => '123456',
         ]);
 

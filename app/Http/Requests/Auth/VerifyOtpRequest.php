@@ -39,10 +39,10 @@ class VerifyOtpRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'phone.required'    => 'رقم الهاتف مطلوب.',
-            'phone.regex'       => 'صيغة رقم الهاتف غير صحيحة.',
+            'phone.required' => 'رقم الهاتف مطلوب.',
+            'phone.regex' => 'صيغة رقم الهاتف غير صحيحة.',
             'otp_code.required' => 'رمز التحقق مطلوب.',
-            'otp_code.digits'   => 'رمز التحقق يجب أن يتكون من 6 أرقام.',
+            'otp_code.digits' => 'رمز التحقق يجب أن يتكون من 6 أرقام.',
         ];
     }
 }

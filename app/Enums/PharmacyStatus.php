@@ -12,9 +12,9 @@ namespace App\Enums;
 enum PharmacyStatus: string
 {
     case UnderReview = 'under_review'; // قيد التدقيق الإداري ومراجعة الرخص
-    case Approved    = 'approved';     // معتمدة ومصرح لها بتقديم العروض واستقبال الطلبات
-    case Rejected    = 'rejected';     // مرفوضة (نقص بيانات أو انتهاء تراخيص)
-    case Suspended   = 'suspended';    // موقوفة مؤقتاً لمخالفة الشروط
+    case Approved = 'approved';     // معتمدة ومصرح لها بتقديم العروض واستقبال الطلبات
+    case Rejected = 'rejected';     // مرفوضة (نقص بيانات أو انتهاء تراخيص)
+    case Suspended = 'suspended';    // موقوفة مؤقتاً لمخالفة الشروط
 
     /**
      * التسمية العربية المناسبة للواجهات ولوحة التحكم.
@@ -23,9 +23,9 @@ enum PharmacyStatus: string
     {
         return match ($this) {
             self::UnderReview => 'قيد المراجعة',
-            self::Approved    => 'معتمدة',
-            self::Rejected    => 'مرفوضة',
-            self::Suspended   => 'موقوفة',
+            self::Approved => 'معتمدة',
+            self::Rejected => 'مرفوضة',
+            self::Suspended => 'موقوفة',
         };
     }
 
@@ -37,7 +37,6 @@ enum PharmacyStatus: string
         return $this === self::Approved;
     }
 
-  
     public static function values(): array
     {
         return array_map(fn (self $status) => $status->value, self::cases());

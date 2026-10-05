@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Customer;
 
+use App\Actions\Customer\CreateCustomerAddressAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\CreateCustomerAddressRequest;
-use App\Actions\Customer\CreateCustomerAddressAction;
 use App\Http\Resources\Customer\AddressResource;
 use App\Models\CustomerAddress;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**

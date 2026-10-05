@@ -2,16 +2,19 @@
 
 namespace App\Models;
 
+use App\Enums\PharmacyStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
-use App\Enums\PharmacyStatus;
 
 class Pharmacy extends Authenticatable
 {
-    use HasApiTokens, HasFactory, Notifiable, HasRoles;
+    use HasApiTokens, HasFactory, HasRoles, Notifiable;
+
+    protected string $guard_name = 'web';
 
     /**
      * The attributes that are mass assignable.
@@ -63,7 +66,7 @@ class Pharmacy extends Authenticatable
             'insurance_networks' => 'string',
             'working_hours' => 'json',
             'order_acceptance' => 'boolean',
-            'status'             => PharmacyStatus::class,
+            'status' => PharmacyStatus::class,
         ];
     }
 
@@ -93,6 +96,33 @@ class Pharmacy extends Authenticatable
         if (empty($this->insurance_networks)) {
             return false;
         }
+
         return in_array($network, explode(',', $this->insurance_networks), true);
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Relationships
+    |--------------------------------------------------------------------------
+    */
+
+    public function offers(): HasMany
+    {
+        return $this->hasMany(PharmacyOffer::class, 'pharmacy_id');
+    }
+
+    public function orderItems(): HasMany
+    {
+        return $this->hasMany(OrderItem::class, 'pharmacy_id');
+    }
+
+    public function pickups(): HasMany
+    {
+        return $this->hasMany(DeliveryTaskPickup::class, 'pharmacy_id');
+    }
+
+    public function insuranceNetworks(): HasMany
+    {
+        return $this->hasMany(PharmacyInsuranceNetwork::class, 'pharmacy_id');
     }
 }

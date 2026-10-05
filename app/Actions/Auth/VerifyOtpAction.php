@@ -14,8 +14,7 @@ final class VerifyOtpAction
 {
     public function __construct(
         private readonly OtpService $otpService
-        )
-    {}
+    ) {}
 
     public function execute(User $user, string $otp): void
     {
@@ -36,9 +35,9 @@ final class VerifyOtpAction
 
         $user->forceFill([
             'phone_verified_at' => now(),
-            'otp_code_hash'     => null,
-            'otp_expires_at'    => null,
-            'status'            => UserStatus::Active->value,
+            'otp_code_hash' => null,
+            'otp_expires_at' => null,
+            'status' => UserStatus::Active->value,
         ])->save();
     }
 }

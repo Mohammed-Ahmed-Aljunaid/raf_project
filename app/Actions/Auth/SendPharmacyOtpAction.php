@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace App\Actions\Auth;
 
 use App\Models\Pharmacy;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Carbon;
 
 /**
  * Send OTP to pharmacy phone number for registration or login.
@@ -18,7 +17,7 @@ class SendPharmacyOtpAction
     /**
      * Handle the request.
      *
-     * @param  string  $phone The pharmacy phone number
+     * @param  string  $phone  The pharmacy phone number
      * @return array<string, mixed>
      */
     public function execute(string $phone): array
@@ -33,7 +32,7 @@ class SendPharmacyOtpAction
         $hashedOtp = Hash::make($otp);
 
         // Determine if pharmacy exists (for registration) or not (for login)
-        $isNewPharmacy = !$pharmacy;
+        $isNewPharmacy = ! $pharmacy;
 
         if ($isNewPharmacy) {
             // For new pharmacy, we create a temporary record? Or we just store the OTP in cache?

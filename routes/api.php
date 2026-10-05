@@ -1,11 +1,27 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\V1\Auth\AuthController;
-use App\Http\Controllers\Api\V1\Auth\CustomerController;
 use App\Http\Controllers\Api\V1\Auth\PharmacyController;
-
+use App\Http\Controllers\Api\V1\Customer\CustomerAddressController;
+use App\Http\Controllers\Api\V1\Customer\CustomerComplaintController;
+use App\Http\Controllers\Api\V1\Customer\CustomerInsuranceController;
+use App\Http\Controllers\Api\V1\Customer\CustomerNotificationPreferenceController;
+use App\Http\Controllers\Api\V1\Customer\CustomerOrderController;
+use App\Http\Controllers\Api\V1\Customer\CustomerOrderOfferController;
+use App\Http\Controllers\Api\V1\Customer\CustomerOrderTrackingController;
+use App\Http\Controllers\Api\V1\Customer\CustomerPrescriptionController;
+use App\Http\Controllers\Api\V1\Customer\CustomerProfileController;
+use App\Http\Controllers\Api\V1\Customer\CustomerWalletController;
+use App\Http\Controllers\Api\V1\Customer\PrescriptionReaderController;
+use App\Http\Controllers\Api\V1\DeliveryTaskController;
+use App\Http\Controllers\Api\V1\MedicineController;
+use App\Http\Controllers\Api\V1\Pharmacy\PharmacyDashboardController;
+use App\Http\Controllers\Api\V1\Pharmacy\PharmacyNetworkController;
+use App\Http\Controllers\Api\V1\Pharmacy\PharmacyOfferController;
+use App\Http\Controllers\Api\V1\Pharmacy\PharmacyProfileController;
+use App\Http\Controllers\Api\V1\Pharmacy\PharmacyWorkingHoursController;
 use App\Support\ApiResponse;
+use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
@@ -24,8 +40,8 @@ Route::prefix('v1')->group(function () {
         return ApiResponse::success(
             data: [
                 'status' => 'ok',
-                'app'    => config('app.name'),
-                'time'   => now()->toIso8601String(),
+                'app' => config('app.name'),
+                'time' => now()->toIso8601String(),
             ],
             message: 'النظام يعمل بشكل سليم'
         );
@@ -37,17 +53,22 @@ Route::prefix('v1')->group(function () {
     |----------------------------------------------------------
     */
     Route::prefix('auth')->group(function () {
-        // Existing auth endpoints (login, verify-otp, logout)
+        // Unified auth endpoints (login, verify-otp, logout)
         Route::post('/verify-otp', [AuthController::class, 'verifyOtp']);
-        Route::post('/login',      [AuthController::class, 'login']);
+        Route::post('/login', [AuthController::class, 'login']);
         Route::post('/logout', [AuthController::class, 'logout'])
             ->middleware('auth:sanctum');
 
-        // Customer registration endpoint
-        Route::post('/customer/register', [CustomerController::class, 'register']);
+        // Password reset endpoints
+        Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+        Route::post('/reset-password', [AuthController::class, 'resetPassword']);
+
+        // Customer registration endpoints
+        Route::post('/register', [AuthController::class, 'register']);
+        Route::post('/customer/register', [AuthController::class, 'register']);
 
         // Customer OTP verification endpoint
-        Route::post('/customer/verify-otp', [CustomerController::class, 'verifyOtp']);
+        Route::post('/customer/verify-otp', [AuthController::class, 'verifyOtp']);
 
         // Pharmacy authentication endpoints
         Route::post('/pharmacy/register', [PharmacyController::class, 'register']);
@@ -58,60 +79,86 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------
+    | Medicines
+    |----------------------------------------------------------
+    */
+    Route::apiResource('medicines', MedicineController::class)
+        ->except(['update', 'destroy']); // We'll implement these later if needed
+
+    /*
+    |----------------------------------------------------------
+    | User (requires sanctum token)
+    |----------------------------------------------------------
+    */
+    Route::middleware('auth:sanctum')->prefix('users')->group(function () {
+        // Profile endpoints
+        Route::get('/profile', [CustomerProfileController::class, 'show']);
+        Route::put('/profile', [CustomerProfileController::class, 'update']);
+    });
+
+    /*
+    |----------------------------------------------------------
     | Customer (تتطلب توكن)
     |----------------------------------------------------------
     */
     Route::middleware('auth:sanctum')->prefix('customer')->group(function () {
         // Profile
-        Route::get('/profile', [\App\Http\Controllers\Api\V1\Customer\CustomerProfileController::class, 'show']);
-        Route::put('/profile', [\App\Http\Controllers\Api\V1\Customer\CustomerProfileController::class, 'update']);
+        Route::get('/profile', [CustomerProfileController::class, 'show']);
+        Route::put('/profile', [CustomerProfileController::class, 'update']);
 
         // Addresses
-        Route::apiResource('addresses', \App\Http\Controllers\Api\V1\Customer\CustomerAddressController::class)
+        Route::apiResource('addresses', CustomerAddressController::class)
             ->except(['update', 'destroy']); // We'll implement these later if needed
 
         // Address default setter
-        Route::put('/addresses/{address}/set-default', [\App\Http\Controllers\Api\V1\Customer\CustomerAddressController::class, 'setDefault']);
+        Route::put('/addresses/{address}/set-default', [CustomerAddressController::class, 'setDefault']);
 
         // Prescriptions
-        Route::apiResource('prescriptions', \App\Http\Controllers\Api\V1\Customer\CustomerPrescriptionController::class)
+        Route::apiResource('prescriptions', CustomerPrescriptionController::class)
             ->except(['update', 'destroy']); // We'll implement these later if needed
 
         // Insurance
-        Route::apiResource('insurances', \App\Http\Controllers\Api\V1\Customer\CustomerInsuranceController::class)
+        Route::apiResource('insurances', CustomerInsuranceController::class)
             ->only(['index', 'store', 'show', 'update', 'destroy']);
-        Route::put('/insurances/{insurance}/set-active', [\App\Http\Controllers\Api\V1\Customer\CustomerInsuranceController::class, 'setActive']);
+        Route::put('/insurances/{insurance}/set-active', [CustomerInsuranceController::class, 'setActive']);
 
         // Notification Preferences
-        Route::get('/notification-preferences', [\App\Http\Controllers\Api\V1\Customer\CustomerNotificationPreferenceController::class, 'index']);
-        Route::put('/notification-preferences', [\App\Http\Controllers\Api\V1\Customer\CustomerNotificationPreferenceController::class, 'update']);
+        Route::get('/notification-preferences', [CustomerNotificationPreferenceController::class, 'index']);
+        Route::put('/notification-preferences', [CustomerNotificationPreferenceController::class, 'update']);
+
+        // Wallets
+        Route::get('/wallets', [CustomerWalletController::class, 'index']);
+        Route::post('/wallets', [CustomerWalletController::class, 'store']);
+        Route::get('/wallets/{wallet}', [CustomerWalletController::class, 'show']);
+        Route::post('/wallets/{wallet}/add-funds', [CustomerWalletController::class, 'addFunds']);
+        Route::post('/wallets/{wallet}/withdraw', [CustomerWalletController::class, 'withdraw']);
+        Route::get('/wallets/{wallet}/transactions', [CustomerWalletController::class, 'transactions']);
 
         // Orders
-        Route::apiResource('orders', \App\Http\Controllers\Api\V1\Customer\CustomerOrderController::class)
-            ->except(['update', 'destroy']); // We'll implement these later if needed
+        Route::apiResource('orders', CustomerOrderController::class)
+            ->except(['update', 'destroy']);
+        Route::get('/orders/{order}/items', [CustomerOrderController::class, 'items']);
+        Route::get('/orders/{order}/audit', [CustomerOrderController::class, 'audit']);
+        Route::get('/orders/{order}/tracking', [CustomerOrderTrackingController::class, 'show']);
+        Route::post('/orders/{order}/cancel', [CustomerOrderController::class, 'cancel']);
+        Route::post('/orders/{order}/refund-request', [CustomerOrderController::class, 'refundRequest']);
 
-        // Order additions (we'll add specific endpoints for review, items, audit, cancellation, refund-request)
-        // Note: We are using apiResource which already gives us index, store, show, update, destroy.
-        // We are excepting update and destroy, so we have index, store, show.
-        // We'll add the following:
-        Route::get('/orders/{order}/items', [\App\Http\Controllers\Api\V1\Customer\CustomerOrderController::class, 'items']);
-        Route::get('/orders/{order}/audit', [\App\Http\Controllers\Api\V1\Customer\CustomerOrderController::class, 'audit']);
-        Route::post('/orders/{order}/cancel', [\App\Http\Controllers\Api\V1\Customer\CustomerOrderController::class, 'cancel']);
-        Route::post('/orders/{order}/refund-request', [\App\Http\Controllers\Api\V1\Customer\CustomerOrderController::class, 'refundRequest']);
-        // Note: We don't have a review endpoint for orders in the SRA, but we have for prescriptions. We'll leave it.
+        // Order Bidding & Offer Selection (Spec Sections 10-12)
+        Route::get('/orders/{orderId}/offers', [CustomerOrderOfferController::class, 'getOffers']);
+        Route::post('/orders/{orderId}/select-offers', [CustomerOrderOfferController::class, 'selectOffers']);
 
         // Read My Prescription Service
-        Route::post('/prescription-reader/upload', [\App\Http\Controllers\Api\V1\Customer\PrescriptionReaderController::class, 'upload']);
-        Route::post('/prescription-reader/analyze', [\App\Http\Controllers\Api\V1\Customer\PrescriptionReaderController::class, 'analyze']);
-        Route::get('/prescription-reader/{id}/results', [\App\Http\Controllers\Api\V1\Customer\PrescriptionReaderController::class, 'results']);
-        Route::post('/prescription-reader/{id}/convert-to-order', [\App\Http\Controllers\Api\V1\Customer\PrescriptionReaderController::class, 'convertToOrder']);
+        Route::post('/prescription-reader/upload', [PrescriptionReaderController::class, 'upload']);
+        Route::post('/prescription-reader/analyze', [PrescriptionReaderController::class, 'analyze']);
+        Route::get('/prescription-reader/{id}/results', [PrescriptionReaderController::class, 'results']);
+        Route::post('/prescription-reader/{id}/convert-to-order', [PrescriptionReaderController::class, 'convertToOrder']);
 
         // Support/Complaint
-        Route::post('/complaints', [\App\Http\Controllers\Api\V1\Customer\CustomerComplaintController::class, 'store']);
-        Route::post('/complaints/{complaint}/evidence', [\App\Http\Controllers\Api\V1\Customer\CustomerComplaintController::class, 'attachEvidence']);
-        Route::get('/user/complaints', [\App\Http\Controllers\Api\V1\Customer\CustomerComplaintController::class, 'userComplaints']);
-        Route::get('/complaints/{complaint}', [\App\Http\Controllers\Api\V1\Customer\CustomerComplaintController::class, 'show']);
-        Route::get('/complaints/{complaint}/timeline', [\App\Http\Controllers\Api\V1\Customer\CustomerComplaintController::class, 'timeline']);
+        Route::post('/complaints', [CustomerComplaintController::class, 'store']);
+        Route::post('/complaints/{complaint}/evidence', [CustomerComplaintController::class, 'attachEvidence']);
+        Route::get('/user/complaints', [CustomerComplaintController::class, 'userComplaints']);
+        Route::get('/complaints/{complaint}', [CustomerComplaintController::class, 'show']);
+        Route::get('/complaints/{complaint}/timeline', [CustomerComplaintController::class, 'timeline']);
     });
 
     /*
@@ -121,17 +168,52 @@ Route::prefix('v1')->group(function () {
     */
     Route::middleware('auth:sanctum')->prefix('pharmacy')->group(function () {
         // Profile
-        Route::get('/profile', [\App\Http\Controllers\Api\V1\Pharmacy\PharmacyProfileController::class, 'show']);
-        Route::put('/profile', [\App\Http\Controllers\Api\V1\Pharmacy\PharmacyProfileController::class, 'update']);
+        Route::get('/profile', [PharmacyProfileController::class, 'show']);
+        Route::put('/profile', [PharmacyProfileController::class, 'update']);
 
-        // Insurance Coverages
-        Route::post('/insurance-coverages', [\App\Http\Controllers\Api\V1\Pharmacy\PharmacyInsuranceCoverageController::class, 'store']);
-        Route::get('/insurances/{insurance}/coverages', [\App\Http\Controllers\Api\V1\Pharmacy\PharmacyInsuranceCoverageController::class, 'index']);
+        // Working Hours & Order Acceptance
+        Route::get('/working-hours', [PharmacyWorkingHoursController::class, 'show']);
+        Route::put('/working-hours', [PharmacyWorkingHoursController::class, 'updateWorkingHours']);
+        Route::put('/order-acceptance', [PharmacyWorkingHoursController::class, 'toggleOrderAcceptance']);
+
+        // Dashboard Analytics
+        Route::get('/dashboard/stats', [PharmacyDashboardController::class, 'stats']);
+        Route::get('/orders/recent', [PharmacyDashboardController::class, 'recentOrders']);
+        Route::get('/offers/pending', [PharmacyDashboardController::class, 'pendingOffers']);
+        Route::get('/notifications/unread-count', [PharmacyDashboardController::class, 'unreadNotificationCount']);
+
+        // Insurance Coverages & Contracted Networks (Spec Sections 6 & 7)
+        Route::get('/insurance-networks', [PharmacyNetworkController::class, 'index']);
+        Route::post('/insurance-networks', [PharmacyNetworkController::class, 'store']);
+        Route::delete('/insurance-networks/{id}', [PharmacyNetworkController::class, 'destroy']);
+
+        // Quotations, Bidding, Reservation & Stockouts (Spec Sections 8-12)
+        Route::get('/orders/incoming', [PharmacyOfferController::class, 'incomingRequests']);
+        Route::post('/orders/{orderId}/submit-offer', [PharmacyOfferController::class, 'submitOffer']);
+        Route::post('/orders/{orderId}/confirm-reservation', [PharmacyOfferController::class, 'confirmReservation']);
+        Route::post('/orders/{orderId}/report-stockout', [PharmacyOfferController::class, 'reportStockout']);
+        Route::get('/offers', [PharmacyOfferController::class, 'myOffers']);
+    });
+
+    /*
+    |----------------------------------------------------------
+    | Delivery Tasks (Require Sanctum Token)
+    |----------------------------------------------------------
+    */
+    Route::middleware('auth:sanctum')->prefix('delivery-tasks')->group(function () {
+        // Driver Assigned Tasks
+        Route::get('/assigned', [DeliveryTaskController::class, 'assigned'])->name('delivery-tasks.assigned');
+
+        // Dispatcher / Management
+        Route::post('/', [DeliveryTaskController::class, 'store'])->name('delivery-tasks.store');
+        Route::get('/{delivery_task}', [DeliveryTaskController::class, 'show'])->name('delivery-tasks.show');
+
+        // Driver Pickup Wizard & Issue Reporting (Spec Section 13)
+        Route::post('/medicines/{medicineId}/verify', [DeliveryTaskController::class, 'verifyMedicineItem'])->name('delivery-tasks.verify-medicine');
+        Route::post('/medicines/{medicineId}/report-issue', [DeliveryTaskController::class, 'reportPickupIssue'])->name('delivery-tasks.report-issue');
+        Route::post('/pickups/{pickupId}/complete', [DeliveryTaskController::class, 'completePickupStop'])->name('delivery-tasks.complete-pickup');
+
+        // Customer Delivery Verification (OTP)
+        Route::post('/{delivery_task}/confirm-delivery', [DeliveryTaskController::class, 'confirmDelivery'])->name('delivery-tasks.confirm-delivery');
     });
 });
-    Route::prefix('v1/auth/pharmacy')->group(function () {
-        Route::post('/register', [PharmacyController::class, 'register']);
-        Route::post('/send-otp', [PharmacyController::class, 'sendOtp']);
-        Route::post('/verify-otp', [PharmacyController::class, 'verifyOtp']);
-        Route::post('/login', [PharmacyController::class, 'login']);
-    });

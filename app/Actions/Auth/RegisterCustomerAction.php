@@ -26,39 +26,37 @@ final class RegisterCustomerAction
     /**
      * Execute the registration use case.
      *
-     * @param array $data Validated input from the Request DTO.
+     * @param  array  $data  Validated input from the Request DTO.
      * @return array Result containing the created User and plain OTP (for SMS/dev).
      */
     public function execute(array $data): array
     {
         return DB::transaction(function () use ($data): array {
-            // 1. Generate OTP via service (single responsibility)
+
             $otp = $this->otpService->generate();
 
-            // 2. Create user entity
             $user = User::query()->create([
-                'name'          => $data['name'],
-                'phone'         => $data['phone'],
-                'governorate'   => $data['governorate'],
-                'district'      => $data['district'],
-                'email'         => $data['email'] ?? null,
-                'password'      => $data['password'], // will be hashed via model cast
+                'name' => $data['name'],
+                'phone' => $data['phone'],
+                'governorate' => $data['governorate'],
+                'district' => $data['district'],
+                'email' => $data['email'] ?? null,
+                'password' => $data['password'], // will be hashed via model cast
 
                 // OTP fields
                 'otp_code_hash' => $otp['hash'],
-                'otp_expires_at'=> $otp['expiresAt'],
+                'otp_expires_at' => $otp['expiresAt'],
                 'phone_verified_at' => null,
 
-
-                'status'        => UserStatus::Pending->value,
+                'status' => UserStatus::Pending->value,
             ]);
 
-           $user->assignRole(UserRole::Customer->value);
+            $user->assignRole(UserRole::Customer->value);
 
             // 4. Return what the controller needs
             return [
                 'user' => $user,
-                'otp'  => $otp['otp'], // plain OTP for SMS/dev
+                'otp' => $otp['otp'], // plain OTP for SMS/dev
             ];
         });
     }

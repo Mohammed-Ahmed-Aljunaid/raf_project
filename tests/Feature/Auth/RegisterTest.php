@@ -15,11 +15,11 @@ class RegisterTest extends TestCase
     private function validPayload(array $overrides = []): array
     {
         return array_merge([
-            'name'                  => 'أحمد محمد',
-            'phone'                 => '+967700000001',
-            'governorate'           => 'صنعاء',
-            'district'              => 'التحرير',
-            'password'              => 'Password123!',
+            'name' => 'أحمد محمد',
+            'phone' => '+967700000001',
+            'governorate' => 'صنعاء',
+            'district' => 'التحرير',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
         ], $overrides);
     }
@@ -69,7 +69,7 @@ class RegisterTest extends TestCase
     public function test_short_password_fails(): void
     {
         $res = $this->postJson('/api/v1/auth/register', $this->validPayload([
-            'password'              => '123',
+            'password' => '123',
             'password_confirmation' => '123',
         ]));
 

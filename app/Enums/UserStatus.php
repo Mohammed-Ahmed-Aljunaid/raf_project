@@ -10,20 +10,19 @@ namespace App\Enums;
  */
 enum UserStatus: string
 {
-    case Active    = 'active';
-    case Pending   = 'pending';
+    case Active = 'active';
+    case Pending = 'pending';
     case Suspended = 'suspended';
 
     public function label(): string
     {
         return match ($this) {
-            self::Active    => 'نشط',
-            self::Pending   => 'قيد المراجعة',
+            self::Active => 'نشط',
+            self::Pending => 'قيد المراجعة',
             self::Suspended => 'موقوف',
         };
     }
 
- 
     public static function values(): array
     {
         return array_map(fn (self $s) => $s->value, self::cases());

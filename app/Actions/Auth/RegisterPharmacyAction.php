@@ -27,7 +27,7 @@ final class RegisterPharmacyAction
     /**
      * Execute the pharmacy registration use case.
      *
-     * @param array<string, mixed> $data Validated input from RegisterPharmacyRequest.
+     * @param  array<string, mixed>  $data  Validated input from RegisterPharmacyRequest.
      * @return array{pharmacy: Pharmacy, otp: string}
      */
     public function execute(array $data): array
@@ -45,31 +45,31 @@ final class RegisterPharmacyAction
             // 3. Create pharmacy entity
             $pharmacy = Pharmacy::query()->create([
                 // Contact & Account
-                'name'               => $data['name'],
-                'phone'              => $data['phone'],
-                'password'           => $data['password'], // Automatically hashed via model cast
+                'name' => $data['name'],
+                'phone' => $data['phone'],
+                'password' => $data['password'], // Automatically hashed via model cast
 
                 // Geolocation & Address
-                'governorate'        => $data['governorate'],
-                'district'           => $data['district'],
-                'address'            => $data['address'],
-                'latitude'           => $data['latitude'],
-                'longitude'          => $data['longitude'],
+                'governorate' => $data['governorate'],
+                'district' => $data['district'],
+                'address' => $data['address'],
+                'latitude' => $data['latitude'],
+                'longitude' => $data['longitude'],
 
                 // License Data
-                'license_number'     => $data['license_number'],
-                'license_issued_at'  => $data['license_issued_at'],
+                'license_number' => $data['license_number'],
+                'license_issued_at' => $data['license_issued_at'],
                 'license_expires_at' => $data['license_expires_at'],
-                'license_file'       => $licenseFilePath,
+                'license_file' => $licenseFilePath,
 
                 // Insurance Networks & Initial Status
                 'insurance_networks' => $data['insurance_networks'] ?? null,
-                'status'             => PharmacyStatus::UnderReview,
+                'status' => PharmacyStatus::UnderReview,
 
                 // OTP Fields
-                'otp_code_hash'      => $otp['hash'],
-                'otp_expires_at'     => $otp['expiresAt'],
-                'phone_verified_at'  => null,
+                'otp_code_hash' => $otp['hash'],
+                'otp_expires_at' => $otp['expiresAt'],
+                'phone_verified_at' => null,
             ]);
 
             // 4. Assign pharmacy role (Spatie RBAC)
@@ -78,7 +78,7 @@ final class RegisterPharmacyAction
             // 5. Return execution payload
             return [
                 'pharmacy' => $pharmacy,
-                'otp'      => $otp['otp'], // Plain OTP for SMS notification / Dev testing
+                'otp' => $otp['otp'], // Plain OTP for SMS notification / Dev testing
             ];
         });
     }

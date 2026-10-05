@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Customer;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -23,42 +24,36 @@ class CreateCustomerOrderRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
-            // Optional prescription_id if the order is based on a prescription
+            // Multiple prescriptions support (Spec Section 15) or legacy single prescription
             'prescription_id' => ['nullable', 'exists:prescriptions,id'],
+            'prescription_ids' => ['nullable', 'array'],
+            'prescription_ids.*' => ['integer', 'exists:prescriptions,id'],
 
-            // Customer address for this order (can be a new address or existing)
+            // Customer delivery address
             'address_id' => ['required', 'exists:customer_addresses,id'],
 
-            // Order items
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.medicine_name' => ['required', 'string', 'max:255'],
+            // Delivery time preference (Spec Section 6, Point 20)
+            'delivery_time_preference' => ['nullable', 'string', 'in:asap,today,scheduled'],
+
+            // Order items (optional if pure prescription order, required otherwise)
+            'items' => ['nullable', 'array'],
+            'items.*.medicine_id' => ['nullable', 'exists:medicines,id'],
+            'items.*.medicine_name' => ['required_with:items', 'string', 'max:255'],
             'items.*.concentration' => ['nullable', 'string', 'max:100'],
             'items.*.pharmaceutical_form' => ['nullable', 'string', 'max:100'],
-            'items.*.quantity' => ['required', 'integer', 'min:1'],
-            'items.*.unit_price' => ['required', 'numeric', 'min:0'],
-            'items.*.source' => ['required', 'in:manual,prescription,smart_assistant,pharmacist_entry'],
+            'items.*.quantity' => ['required_with:items', 'integer', 'min:1'],
+            'items.*.source' => ['nullable', 'in:manual,prescription,smart_assistant,pharmacist_entry'],
 
             // Optional notes
-            'customer_notes' => ['nullable', 'string'],
+            'customer_notes' => ['nullable', 'string', 'max:1000'],
 
-            // Insurance information (if any)
-            'insurance_coverage' => ['nullable', 'array'],
-            'insurance_coverage.*.provider' => ['nullable', 'string'],
-            'insurance_coverage.*.coverage_percent' => ['nullable', 'numeric', 'between:0,100'],
-
-            // Delivery fee (if we want to allow overriding, otherwise we calculate)
-            'delivery_fee' => ['nullable', 'numeric', 'min:0'],
-
-            // Discount amount (if any)
-            'discount_amount' => ['nullable', 'numeric', 'min:0'],
-
-            // Tax amount (if any)
-            'tax_amount' => ['nullable', 'numeric', 'min:0'],
+            // Insurance document if using insurance (Spec Section 7)
+            'insurance_id' => ['nullable', 'exists:insurances,id'],
         ];
     }
 

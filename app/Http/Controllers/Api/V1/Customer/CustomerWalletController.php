@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Customer;
 
+use App\Actions\Customer\LinkWalletAction;
+use App\Actions\Customer\ProcessWalletTransactionAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\LinkWalletRequest;
 use App\Http\Requests\Customer\ProcessWalletTransactionRequest;
-use App\Actions\Customer\LinkWalletAction;
-use App\Actions\Customer\ProcessWalletTransactionAction;
 use App\Http\Resources\Customer\WalletResource;
 use App\Http\Resources\Customer\WalletTransactionResource;
 use App\Models\Wallet;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**

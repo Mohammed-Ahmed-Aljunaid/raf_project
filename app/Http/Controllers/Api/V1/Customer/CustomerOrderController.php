@@ -4,15 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Customer;
 
-use App\Http\Controllers\Controller;
-use App\Http\Requests\Customer\CreateCustomerOrderRequest;
+use App\Actions\Customer\CancelOrderAction;
 use App\Actions\Customer\CreateCustomerOrderAction;
-use App\Http\Resources\Customer\OrderSummaryResource;
+use App\Enums\OrderStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Customer\CancelOrderRequest;
+use App\Http\Requests\Customer\CreateCustomerOrderRequest;
+use App\Http\Resources\Customer\OrderAuditResource;
 use App\Http\Resources\Customer\OrderDetailResource;
 use App\Http\Resources\Customer\OrderItemResource;
-use App\Http\Resources\Customer\OrderAuditResource;
+use App\Http\Resources\Customer\OrderSummaryResource;
 use App\Models\Order;
-use App\Enums\OrderStatus;
+use App\Support\ApiResponse;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -28,9 +32,9 @@ class CustomerOrderController extends Controller
     {
         $user = Auth::user();
         $orders = Order::where('customer_id', $user->id)
-            ->with('orderItems') // Eager load items for the summary if needed
+            ->with('orderItems')
             ->latest()
-            ->get();
+            ->paginate(15);
 
         return OrderSummaryResource::collection($orders);
     }
@@ -38,14 +42,15 @@ class CustomerOrderController extends Controller
     /**
      * Store a newly created order.
      */
-    public function store(CreateCustomerOrderRequest $request, CreateCustomerOrderAction $action)
+    public function store(CreateCustomerOrderRequest $request, CreateCustomerOrderAction $action): JsonResponse
     {
         $order = $action->execute($request->validated());
 
-        // We want to return the order with items loaded for the detail resource
-        $order->load('orderItems', 'prescription');
-
-        return new OrderDetailResource($order);
+        return ApiResponse::success(
+            new OrderDetailResource($order->load('orderItems', 'prescription', 'prescriptions')),
+            'تم إنشاء طلبك بنجاح وهو الآن بانتظار عروض الأسعار من الصيدليات.',
+            201
+        );
     }
 
     /**
@@ -53,12 +58,11 @@ class CustomerOrderController extends Controller
      */
     public function show(Order $order)
     {
-        // Ensure the order belongs to the authenticated user
         if ($order->customer_id !== Auth::id()) {
             abort(403);
         }
 
-        $order->load('orderItems', 'prescription');
+        $order->load('orderItems', 'prescription', 'prescriptions');
 
         return new OrderDetailResource($order);
     }
@@ -68,12 +72,11 @@ class CustomerOrderController extends Controller
      */
     public function items(Order $order)
     {
-        // Ensure the order belongs to the authenticated user
         if ($order->customer_id !== Auth::id()) {
             abort(403);
         }
 
-        $order->load('orderItems.prescription'); // Load prescription for each item if needed
+        $order->load('orderItems.prescription');
 
         return OrderItemResource::collection($order->orderItems);
     }
@@ -83,7 +86,6 @@ class CustomerOrderController extends Controller
      */
     public function audit(Order $order)
     {
-        // Ensure the order belongs to the authenticated user
         if ($order->customer_id !== Auth::id()) {
             abort(403);
         }
@@ -94,34 +96,25 @@ class CustomerOrderController extends Controller
     }
 
     /**
-     * Cancel the specified order.
+     * Cancel the specified order (Spec Section 14).
      */
-    public function cancel(Order $order)
+    public function cancel(CancelOrderRequest $request, Order $order, CancelOrderAction $action): JsonResponse
     {
-        // Ensure the order belongs to the authenticated user
         if ($order->customer_id !== Auth::id()) {
-            abort(403);
+            abort(403, 'غير مصرح لك بإلغاء هذا الطلب.');
         }
 
-        // Check if the order can be cancelled
-        if (! $order->canBeCancelled()) {
-            return response()->json([
-                'message' => 'The order cannot be cancelled at this stage.'
-            ], 400);
-        }
+        $result = $action->execute(
+            $order,
+            Auth::user(),
+            $request->validated('reason')
+        );
 
-        // We'll create a CancelOrderAction for this logic
-        // For now, we'll do a simple update to the status.
-        // In a real scenario, we would have an action that handles the cancellation logic (e.g., refund, etc.)
-        $order->update([
-            'status' => OrderStatus::Cancelled->value,
-            'cancelled_at' => now(),
-        ]);
-
-        // We might want to create an audit log for the cancellation.
-        // We'll leave that to the action if we create one.
-
-        return new OrderDetailResource($order->load('orderItems', 'prescription'));
+        return ApiResponse::success([
+            'order' => new OrderDetailResource($result['order']->load('orderItems', 'prescription', 'prescriptions')),
+            'operational_fee_deducted' => $result['operational_fee_deducted'],
+            'refundable_amount' => $result['refundable_amount'],
+        ], $result['message']);
     }
 
     /**
@@ -139,7 +132,7 @@ class CustomerOrderController extends Controller
         // We'll assume that only delivered or completed orders can be refunded.
         if (! in_array($order->status, [OrderStatus::Delivered->value, OrderStatus::Completed->value], true)) {
             return response()->json([
-                'message' => 'Refund can only be requested for delivered or completed orders.'
+                'message' => 'Refund can only be requested for delivered or completed orders.',
             ], 400);
         }
 
@@ -151,7 +144,7 @@ class CustomerOrderController extends Controller
         // We'll leave it as a placeholder.
 
         return response()->json([
-            'message' => 'Refund request submitted successfully.'
+            'message' => 'Refund request submitted successfully.',
         ], 202);
     }
 }

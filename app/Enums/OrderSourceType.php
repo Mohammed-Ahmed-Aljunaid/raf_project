@@ -12,9 +12,9 @@ namespace App\Enums;
  */
 enum OrderSourceType: string
 {
-    case Manual          = 'manual';           // تم إضافة الدواء يدويًا من قبل العميل
-    case Prescription    = 'prescription';     // تم اكتشاف الدواء من خلال تحليل الوصفة الطبية
-    case SmartAssistant  = 'smart_assistant';  // تم اقتراح الدواء بواسطة المساعد الذوكي
+    case Manual = 'manual';           // تم إضافة الدواء يدويًا من قبل العميل
+    case Prescription = 'prescription';     // تم اكتشاف الدواء من خلال تحليل الوصفة الطبية
+    case SmartAssistant = 'smart_assistant';  // تم اقتراح الدواء بواسطة المساعد الذوكي
     case PharmacistEntry = 'pharmacist_entry'; // تم إدخال الدواء يدويًا من قبل الصيدلي (عندما لا يمكن قراءة الوصفة)
 
     /**
@@ -23,9 +23,9 @@ enum OrderSourceType: string
     public function label(): string
     {
         return match ($this) {
-            self::Manual          => 'إدخال يدوي',
-            self::Prescription    => 'من وصفة طبية',
-            self::SmartAssistant  => 'من المساعد الذكي',
+            self::Manual => 'إدخال يدوي',
+            self::Prescription => 'من وصفة طبية',
+            self::SmartAssistant => 'من المساعد الذكي',
             self::PharmacistEntry => 'إدخال الصيدلي',
         };
     }

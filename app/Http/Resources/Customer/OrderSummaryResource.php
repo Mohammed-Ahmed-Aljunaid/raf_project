@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Customer;
 
+use App\Models\Order;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * طلب العميل - ملخص (للائحة الطلبات).
  *
- * @mixin \App\Models\Order
+ * @mixin Order
  */
 class OrderSummaryResource extends JsonResource
 {
     /**
      * Transform the resource into an array.
      *
-     * @param  \Illuminate\Http\Request  $request
+     * @param  Request  $request
      * @return array<string, mixed>
      */
     public function toArray($request)

@@ -15,6 +15,7 @@ final class OtpService
 {
     // Constants are private, immutable, and self-documenting
     private const OTP_LENGTH = 6;
+
     private const OTP_TTL_MINUTES = 5;
 
     /**
@@ -28,8 +29,8 @@ final class OtpService
         $otp = $this->randomDigits(self::OTP_LENGTH);
 
         return [
-            'otp'       => $otp,                                     // For SMS/dev
-            'hash'      => Hash::make($otp),                         // bcrypt hash for storage
+            'otp' => $otp,                                     // For SMS/dev
+            'hash' => Hash::make($otp),                         // bcrypt hash for storage
             'expiresAt' => now()->addMinutes(self::OTP_TTL_MINUTES), // Expiration time
         ];
     }
@@ -60,6 +61,7 @@ final class OtpService
         for ($i = 0; $i < $length; $i++) {
             $digits .= (string) random_int(0, 9);
         }
+
         return $digits;
     }
 }

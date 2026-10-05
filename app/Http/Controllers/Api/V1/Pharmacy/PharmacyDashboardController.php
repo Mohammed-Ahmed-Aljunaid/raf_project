@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Pharmacy;
 
+use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\PharmacyOffer;
+use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 
@@ -20,27 +25,49 @@ class PharmacyDashboardController extends Controller
      */
     public function stats(): JsonResponse
     {
-        // Get the authenticated pharmacy user
         $pharmacy = Auth::user();
 
-        // Ensure the user is a pharmacy
-        if (!$pharmacy || !$pharmacy->hasRole('pharmacy')) {
-            return response()->json([
-                'message' => 'Unauthorized',
-            ], 403);
+        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
+            return ApiResponse::error('غير مصرح لك بالوصول.', null, 403);
         }
 
-        // TODO: Implement actual logic for dashboard stats
-        // For now, return placeholder data
+        $pharmacyId = $pharmacy->id;
+
+        $totalAssignedOrders = OrderItem::where('pharmacy_id', $pharmacyId)
+            ->distinct('order_id')
+            ->count('order_id');
+
+        $pendingPreparation = OrderItem::where('pharmacy_id', $pharmacyId)
+            ->whereHas('order', fn ($q) => $q->whereIn('status', [OrderStatus::Confirmed, OrderStatus::Processing]))
+            ->distinct('order_id')
+            ->count('order_id');
+
+        $completedOrders = OrderItem::where('pharmacy_id', $pharmacyId)
+            ->whereHas('order', fn ($q) => $q->where('status', OrderStatus::Completed))
+            ->distinct('order_id')
+            ->count('order_id');
+
+        $totalEarnings = (float) OrderItem::where('pharmacy_id', $pharmacyId)
+            ->whereHas('order', fn ($q) => $q->where('status', OrderStatus::Completed))
+            ->sum('total_price');
+
+        $activeIncomingRequests = Order::whereIn('status', [OrderStatus::Pending, OrderStatus::Processing])
+            ->whereNull('confirmed_at')
+            ->count();
+
+        $mySubmittedOffers = PharmacyOffer::where('pharmacy_id', $pharmacyId)->count();
+
         $stats = [
-            'total_orders' => 0,
-            'pending_orders' => 0,
-            'completed_orders' => 0,
-            'total_earnings' => 0.0,
-            'new_offer_requests' => 0,
+            'total_orders' => $totalAssignedOrders,
+            'pending_preparation' => $pendingPreparation,
+            'completed_orders' => $completedOrders,
+            'total_earnings_yr' => round($totalEarnings, 2),
+            'currency' => 'YR',
+            'incoming_requests' => $activeIncomingRequests,
+            'submitted_offers_count' => $mySubmittedOffers,
         ];
 
-        return response()->json($stats, 200);
+        return ApiResponse::success($stats, 'تم جلب إحصائيات لوحة التحكم بنجاح.');
     }
 
     /**
@@ -50,19 +77,19 @@ class PharmacyDashboardController extends Controller
      */
     public function recentOrders(): JsonResponse
     {
-        // Get the authenticated pharmacy user
         $pharmacy = Auth::user();
 
-        // Ensure the user is a pharmacy
-        if (!$pharmacy || !$pharmacy->hasRole('pharmacy')) {
-            return response()->json([
-                'message' => 'Unauthorized',
-            ], 403);
+        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
+            return ApiResponse::error('غير مصرح لك بالوصول.', null, 403);
         }
 
-        // TODO: Implement actual logic for recent orders
-        // For now, return empty array
-        return response()->json([], 200);
+        $recentItems = OrderItem::with(['order', 'medicine'])
+            ->where('pharmacy_id', $pharmacy->id)
+            ->latest()
+            ->limit(10)
+            ->get();
+
+        return ApiResponse::success($recentItems, 'تم جلب آخر الطلبات بنجاح.');
     }
 
     /**
@@ -72,19 +99,20 @@ class PharmacyDashboardController extends Controller
      */
     public function pendingOffers(): JsonResponse
     {
-        // Get the authenticated pharmacy user
         $pharmacy = Auth::user();
 
-        // Ensure the user is a pharmacy
-        if (!$pharmacy || !$pharmacy->hasRole('pharmacy')) {
-            return response()->json([
-                'message' => 'Unauthorized',
-            ], 403);
+        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
+            return ApiResponse::error('غير مصرح لك بالوصول.', null, 403);
         }
 
-        // TODO: Implement actual logic for pending offers
-        // For now, return empty array
-        return response()->json([], 200);
+        $pending = PharmacyOffer::with(['order', 'items.medicine'])
+            ->where('pharmacy_id', $pharmacy->id)
+            ->where('status', 'pending')
+            ->latest()
+            ->limit(15)
+            ->get();
+
+        return ApiResponse::success($pending, 'تم جلب العروض المعلقة بنجاح.');
     }
 
     /**
@@ -94,18 +122,14 @@ class PharmacyDashboardController extends Controller
      */
     public function unreadNotificationCount(): JsonResponse
     {
-        // Get the authenticated pharmacy user
         $pharmacy = Auth::user();
 
-        // Ensure the user is a pharmacy
-        if (!$pharmacy || !$pharmacy->hasRole('pharmacy')) {
-            return response()->json([
-                'message' => 'Unauthorized',
-            ], 403);
+        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
+            return ApiResponse::error('غير مصرح لك بالوصول.', null, 403);
         }
 
-        // TODO: Implement actual logic for unread notifications
-        // For now, return 0
-        return response()->json(['count' => 0], 200);
+        $unreadCount = $pharmacy->unreadNotifications()->count();
+
+        return ApiResponse::success(['unread_count' => $unreadCount], 'تم جلب عدد الإشعارات غير المقروءة.');
     }
 }

@@ -37,10 +37,10 @@ class LoginRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'phone.required'    => 'رقم الهاتف مطلوب.',
-            'phone.regex'       => 'صيغة رقم الهاتف غير صحيحة.',
+            'phone.required' => 'رقم الهاتف مطلوب.',
+            'phone.regex' => 'صيغة رقم الهاتف غير صحيحة.',
             'password.required' => 'كلمة المرور مطلوبة.',
-            'password.min'      => 'كلمة المرور يجب أن تكون 8 أحرف على الأقل.',
+            'password.min' => 'كلمة المرور يجب أن تكون 8 أحرف على الأقل.',
         ];
     }
 }

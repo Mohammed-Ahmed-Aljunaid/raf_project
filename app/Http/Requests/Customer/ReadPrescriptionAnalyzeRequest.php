@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Customer;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Storage;
 
@@ -23,14 +24,14 @@ class ReadPrescriptionAnalyzeRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
             'file_path' => ['required', 'string', function ($attribute, $value, $fail) {
                 // Check if the file exists in the temporary/prescriptions folder on the public disk.
-                if (!Storage::disk('public')->exists('temporary/prescriptions/' . basename($value))) {
+                if (! Storage::disk('public')->exists('temporary/prescriptions/'.basename($value))) {
                     $fail('The file path is invalid.');
                 }
             }],

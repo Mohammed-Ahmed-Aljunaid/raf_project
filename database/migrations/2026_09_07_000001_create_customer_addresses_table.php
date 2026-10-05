@@ -2,8 +2,8 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -27,9 +27,10 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        // Ensure only one default address per user (partial index)
-        // MySQL syntax for partial index: UNIQUE INDEX name (columns) WHERE condition
-        DB::statement("ALTER TABLE customer_addresses ADD UNIQUE INDEX customer_addresses_user_default_unique (user_id, is_default) WHERE is_default = 1");
+        // Ensure only one default address per user (partial index where supported)
+        if (DB::getDriverName() === 'sqlite') {
+            DB::statement('CREATE UNIQUE INDEX IF NOT EXISTS customer_addresses_user_default_unique ON customer_addresses (user_id, is_default) WHERE is_default = 1');
+        }
     }
 
     /**
@@ -37,8 +38,9 @@ return new class extends Migration
      */
     public function down(): void
     {
-        // Drop the partial index
-        DB::statement("ALTER TABLE customer_addresses DROP INDEX customer_addresses_user_default_unique");
+        if (DB::getDriverName() === 'sqlite') {
+            DB::statement('DROP INDEX IF EXISTS customer_addresses_user_default_unique');
+        }
         Schema::dropIfExists('customer_addresses');
     }
 };

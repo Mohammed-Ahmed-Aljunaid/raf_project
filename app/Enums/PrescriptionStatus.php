@@ -12,13 +12,13 @@ namespace App\Enums;
  */
 enum PrescriptionStatus: string
 {
-    case Uploaded          = 'uploaded';           // تم رفع الوصفة وجاهز للتحليل
-    case Processing        = 'processing';         // تحت التحليل (ذكاء بصري أو فحص يدوي)
-    case NeedsReview       = 'needs_review';       // يحتاج إلى مراجعة (اسم دواء غير واضح وغيرها)
-    case Ready             = 'ready';              // التحليل مكتمل والنتائج جاهزة للمراجعة من العميل
-    case Confirmed         = 'confirmed';          // أكد العميل على النتائج وجاهز لإنشاء الطلب
-    case Rejected          = 'rejected';           // رفض العميل النتائج أو طلب وصفة جديدة
-    case Failed            = 'failed';             // فشل في التحليل (صورة غير readable وغيرها)
+    case Uploaded = 'uploaded';           // تم رفع الوصفة وجاهز للتحليل
+    case Processing = 'processing';         // تحت التحليل (ذكاء بصري أو فحص يدوي)
+    case NeedsReview = 'needs_review';       // يحتاج إلى مراجعة (اسم دواء غير واضح وغيرها)
+    case Ready = 'ready';              // التحليل مكتمل والنتائج جاهزة للمراجعة من العميل
+    case Confirmed = 'confirmed';          // أكد العميل على النتائج وجاهز لإنشاء الطلب
+    case Rejected = 'rejected';           // رفض العميل النتائج أو طلب وصفة جديدة
+    case Failed = 'failed';             // فشل في التحليل (صورة غير readable وغيرها)
 
     /**
      * تسمية عربية (مناسبة للعرض في Admin Web).
@@ -26,13 +26,13 @@ enum PrescriptionStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Uploaded          => 'تم الرفع',
-            self::Processing        => 'قيد التحليل',
-            self::NeedsReview       => 'يحتاج مراجعة',
-            self::Ready             => 'جاهز للمراجعة',
-            self::Confirmed         => 'مؤكد من العميل',
-            self::Rejected          => 'مرفوض من العميل',
-            self::Failed            => 'فشل التحليل',
+            self::Uploaded => 'تم الرفع',
+            self::Processing => 'قيد التحليل',
+            self::NeedsReview => 'يحتاج مراجعة',
+            self::Ready => 'جاهز للمراجعة',
+            self::Confirmed => 'مؤكد من العميل',
+            self::Rejected => 'مرفوض من العميل',
+            self::Failed => 'فشل التحليل',
         };
     }
 

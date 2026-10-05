@@ -12,12 +12,12 @@ namespace App\Enums;
  */
 enum PaymentStatus: string
 {
-    case Pending          = 'pending';           // في انتظار الدفع (بعد تأكيد التسليم)
-    case Paid             = 'paid';              // تم الدفع بنجاح
-    case PartiallyPaid    = 'partially_paid';    // تم دفع جزء من المبلغ (مثلاً تغطية تأمينية جزئية)
-    case Refunded         = 'refunded';          // تم استرجاع المبلغ بالكامل
-    case PartiallyRefunded= 'partially_refunded'; // تم استرجاع جزء من المبلغ
-    case Failed           = 'failed';            // فشل في معالجة الدفع
+    case Pending = 'pending';           // في انتظار الدفع (بعد تأكيد التسليم)
+    case Paid = 'paid';              // تم الدفع بنجاح
+    case PartiallyPaid = 'partially_paid';    // تم دفع جزء من المبلغ (مثلاً تغطية تأمينية جزئية)
+    case Refunded = 'refunded';          // تم استرجاع المبلغ بالكامل
+    case PartiallyRefunded = 'partially_refunded'; // تم استرجاع جزء من المبلغ
+    case Failed = 'failed';            // فشل في معالجة الدفع
 
     /**
      * تسمية عربية (مناسبة للعرض في Admin Web).
@@ -25,12 +25,12 @@ enum PaymentStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Pending          => 'في الانتظار',
-            self::Paid             => 'مدفوع',
-            self::PartiallyPaid    => 'مدفوع جزئياً',
-            self::Refunded         => 'مسترجع بالكامل',
-            self::PartiallyRefunded=> 'مسترجع جزئياً',
-            self::Failed           => 'فشل الدفع',
+            self::Pending => 'في الانتظار',
+            self::Paid => 'مدفوع',
+            self::PartiallyPaid => 'مدفوع جزئياً',
+            self::Refunded => 'مسترجع بالكامل',
+            self::PartiallyRefunded => 'مسترجع جزئياً',
+            self::Failed => 'فشل الدفع',
         };
     }
 

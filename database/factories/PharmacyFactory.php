@@ -2,11 +2,12 @@
 
 namespace Database\Factories;
 
+use App\Enums\PharmacyStatus;
 use App\Models\Pharmacy;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * @extends \Illuminate\Database\Eloquent\Factories\Factory<\App\Models\Pharmacy>
+ * @extends Factory<Pharmacy>
  */
 class PharmacyFactory extends Factory
 {
@@ -38,7 +39,7 @@ class PharmacyFactory extends Factory
             'license_expires_at' => $this->faker->date,
             'license_file' => null,
             'insurance_networks' => null,
-            'status' => \App\Enums\PharmacyStatus::UnderReview,
+            'status' => PharmacyStatus::UnderReview,
             'otp_code_hash' => null,
             'otp_expires_at' => null,
             'phone_verified_at' => null,

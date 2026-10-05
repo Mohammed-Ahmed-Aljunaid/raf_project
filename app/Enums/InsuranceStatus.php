@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Enums;
 
-enum InsuranceStatus: int
+enum InsuranceStatus: string
 {
-    case Pending = 1;
-    case Active = 2;
-    case Expired = 3;
-    case Cancelled = 4;
+    case Pending = 'pending';
+    case Active = 'active';
+    case Expired = 'expired';
+    case Cancelled = 'cancelled';
 
     /**
      * Get the status label for display.

@@ -21,18 +21,18 @@ class LoginTest extends TestCase
     private function registerAndVerify(string $phone = '+967700000003'): void
     {
         $res = $this->postJson('/api/v1/auth/register', [
-            'name'                  => 'مستخدم',
-            'phone'                 => $phone,
-            'governorate'           => 'صنعاء',
-            'district'              => 'التحرير',
-            'password'              => 'Password123!',
+            'name' => 'مستخدم',
+            'phone' => $phone,
+            'governorate' => 'صنعاء',
+            'district' => 'التحرير',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
         ]);
 
         $otp = $res->json('data.dev_otp');
 
         $this->postJson('/api/v1/auth/verify-otp', [
-            'phone'    => $phone,
+            'phone' => $phone,
             'otp_code' => $otp,
         ]);
     }
@@ -43,7 +43,7 @@ class LoginTest extends TestCase
         $this->registerAndVerify();
 
         $res = $this->postJson('/api/v1/auth/login', [
-            'phone'    => '+967700000003',
+            'phone' => '+967700000003',
             'password' => 'Password123!',
         ]);
 
@@ -56,16 +56,16 @@ class LoginTest extends TestCase
     public function test_login_fails_without_phone_verification(): void
     {
         $this->postJson('/api/v1/auth/register', [
-            'name'                  => 'مستخدم',
-            'phone'                 => '+967700000004',
-            'governorate'           => 'صنعاء',
-            'district'              => 'التحرير',
-            'password'              => 'Password123!',
+            'name' => 'مستخدم',
+            'phone' => '+967700000004',
+            'governorate' => 'صنعاء',
+            'district' => 'التحرير',
+            'password' => 'Password123!',
             'password_confirmation' => 'Password123!',
         ]);
 
         $res = $this->postJson('/api/v1/auth/login', [
-            'phone'    => '+967700000004',
+            'phone' => '+967700000004',
             'password' => 'Password123!',
         ]);
 
@@ -79,7 +79,7 @@ class LoginTest extends TestCase
         $this->registerAndVerify('+967700000005');
 
         $res = $this->postJson('/api/v1/auth/login', [
-            'phone'    => '+967700000005',
+            'phone' => '+967700000005',
             'password' => 'WrongPassword!',
         ]);
 

@@ -4,21 +4,85 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Auth;
 
-use App\Http\Controllers\Controller;
-use App\Http\Requests\Auth\SendPharmacyOtpRequest;
-use App\Http\Requests\Auth\VerifyPharmacyOtpRequest;
+use App\Actions\Auth\RegisterPharmacyAction;
 use App\Actions\Auth\SendPharmacyOtpAction;
 use App\Actions\Auth\VerifyPharmacyOtpAction;
+use App\Enums\PharmacyStatus;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Requests\Auth\RegisterPharmacyRequest;
+use App\Http\Requests\Auth\SendPharmacyOtpRequest;
+use App\Http\Requests\Auth\VerifyPharmacyOtpRequest;
 use App\Http\Resources\PharmacyResource;
+use App\Models\Pharmacy;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 /**
  * PharmacyController handles HTTP requests for pharmacy authentication.
  */
 class PharmacyController extends Controller
 {
+    /**
+     * Register a new pharmacy.
+     *
+     * POST /api/v1/auth/pharmacy/register
+     */
+    public function register(
+        RegisterPharmacyRequest $request,
+        RegisterPharmacyAction $action
+    ): JsonResponse {
+        $result = $action->execute($request->validated());
+
+        $data = [
+            'pharmacy' => new PharmacyResource($result['pharmacy']),
+            'message' => 'تم تسجيل الصيدلية بنجاح، يرجى تفعيل الحساب برمز OTP.',
+        ];
+
+        if (config('app.debug')) {
+            $data['otp'] = $result['otp'];
+        }
+
+        return ApiResponse::success($data, 'تم إنشاء حساب الصيدلية بنجاح.', 201);
+    }
+
+    /**
+     * Login for pharmacy.
+     *
+     * POST /api/v1/auth/pharmacy/login
+     */
+    public function login(LoginRequest $request): JsonResponse
+    {
+        $pharmacy = Pharmacy::where('phone', $request->input('phone'))->first();
+
+        if (! $pharmacy || ! Hash::check($request->input('password'), $pharmacy->password)) {
+            throw ValidationException::withMessages([
+                'phone' => ['بيانات الاعتماد المدخلة غير صحيحة.'],
+            ]);
+        }
+
+        if (! $pharmacy->isPhoneVerified()) {
+            throw ValidationException::withMessages([
+                'phone' => ['يرجى تأكيد رقم الهاتف أولاً.'],
+            ]);
+        }
+
+        if ($pharmacy->status === PharmacyStatus::Suspended) {
+            throw ValidationException::withMessages([
+                'phone' => ['تم إيقاف حساب الصيدلية، يرجى مراجعة إدارة المنصة.'],
+            ]);
+        }
+
+        $token = $pharmacy->createToken('pharmacy-token')->plainTextToken;
+
+        return ApiResponse::success([
+            'token' => $token,
+            'pharmacy' => new PharmacyResource($pharmacy),
+        ], 'تم تسجيل الدخول بنجاح.');
+    }
+
     /**
      * Send OTP to pharmacy phone number.
      *
@@ -78,7 +142,7 @@ class PharmacyController extends Controller
 
             // Return standardized success response
             return ApiResponse::success($data, $data['message'], 200);
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             // Return validation error response
             return ApiResponse::validationError($e->errors());
         }

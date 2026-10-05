@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Payment;
 
+use App\Models\Payment;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 /**
  * Refund payment request.
@@ -19,23 +20,22 @@ class RefundPaymentRequest extends FormRequest
     {
         // Only admins or the user who made the payment can refund it
         $user = $this->user();
+
         return $user !== null && ($user->hasRole('admin') || $this->userCanRefundPayment());
     }
 
     /**
      * Determine if the user can refund the payment (owner or admin).
-     *
-     * @return bool
      */
     protected function userCanRefundPayment(): bool
     {
         $paymentId = $this->input('payment_id');
-        if (!$paymentId) {
+        if (! $paymentId) {
             return false;
         }
 
         // Check if the payment exists and belongs to the user
-        $payment = \App\Models\Payment::find($paymentId);
+        $payment = Payment::find($paymentId);
 
         return $payment !== null && $payment->user_id === $this->user()->id;
     }
@@ -43,7 +43,7 @@ class RefundPaymentRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
@@ -58,17 +58,15 @@ class RefundPaymentRequest extends FormRequest
 
     /**
      * Get the amount of the payment being refunded (for validation).
-     *
-     * @return float|null
      */
     protected function getPaymentAmount(): ?float
     {
         $paymentId = $this->input('payment_id');
-        if (!$paymentId) {
+        if (! $paymentId) {
             return null;
         }
 
-        $payment = \App\Models\Payment::find($paymentId);
+        $payment = Payment::find($paymentId);
 
         return $payment ? $payment->amount : null;
     }

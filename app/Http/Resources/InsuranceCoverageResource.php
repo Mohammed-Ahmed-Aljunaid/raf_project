@@ -4,18 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Resources;
 
+use App\Models\InsuranceCoverage;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * @mixin \App\Models\InsuranceCoverage
+ * @mixin InsuranceCoverage
  */
 class InsuranceCoverageResource extends JsonResource
 {
     /**
      * Transform the resource into an array.
      *
-     * @param  \Illuminate\Http\Request  $request
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
@@ -43,7 +44,6 @@ class InsuranceCoverageResource extends JsonResource
      * Convert a date value to ISO 8601 string.
      *
      * @param  mixed  $date
-     * @return string|null
      */
     private function dateToIso($date): ?string
     {
@@ -51,8 +51,8 @@ class InsuranceCoverageResource extends JsonResource
             return null;
         }
 
-        /** @phpstan-var \Carbon\Carbon $date */
-        $date = \Carbon\Carbon::parse($date);
+        /** @phpstan-var Carbon $date */
+        $date = Carbon::parse($date);
 
         return $date->toIso8601String();
     }

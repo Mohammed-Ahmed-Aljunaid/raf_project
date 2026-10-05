@@ -14,14 +14,14 @@ namespace App\Enums;
  */
 enum UserRole: string
 {
-    case Customer          = 'customer';           // العميل
-    case Pharmacy          = 'pharmacy';           // الصيدلية
-    case Driver            = 'driver';             // موظف التوصيل
-    case PharmacyApprover  = 'pharmacy_approver';  // موظف اعتماد الصيدليات
-    case Operations        = 'operations';         // موظف عمليات
-    case Dispatcher        = 'dispatcher';         // مسؤول توزيع السائقين
-    case Support           = 'support';            // موظف دعم
-    case Admin             = 'admin';              // مدير النظام
+    case Customer = 'customer';           // العميل
+    case Pharmacy = 'pharmacy';           // الصيدلية
+    case Driver = 'driver';             // موظف التوصيل
+    case PharmacyApprover = 'pharmacy_approver';  // موظف اعتماد الصيدليات
+    case Operations = 'operations';         // موظف عمليات
+    case Dispatcher = 'dispatcher';         // مسؤول توزيع السائقين
+    case Support = 'support';            // موظف دعم
+    case Admin = 'admin';              // مدير النظام
 
     /**
      * تسمية عربية (مناسبة للعرض في Admin Web).
@@ -30,14 +30,14 @@ enum UserRole: string
     public function label(): string
     {
         return match ($this) {
-            self::Customer          => 'عميل',
-            self::Pharmacy          => 'صيدلية',
-            self::Driver            => 'موظف توصيل',
-            self::PharmacyApprover  => 'موظف اعتماد صيدليات',
-            self::Operations        => 'موظف عمليات',
-            self::Dispatcher        => 'موظف توزيع السائقين',
-            self::Support           => 'موظف دعم',
-            self::Admin             => 'مدير النظام',
+            self::Customer => 'عميل',
+            self::Pharmacy => 'صيدلية',
+            self::Driver => 'موظف توصيل',
+            self::PharmacyApprover => 'موظف اعتماد صيدليات',
+            self::Operations => 'موظف عمليات',
+            self::Dispatcher => 'موظف توزيع السائقين',
+            self::Support => 'موظف دعم',
+            self::Admin => 'مدير النظام',
         };
     }
 

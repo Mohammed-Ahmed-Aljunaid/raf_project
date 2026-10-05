@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Customer;
 
+use App\Actions\Customer\UploadPrescriptionAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\UploadPrescriptionRequest;
-use App\Actions\Customer\UploadPrescriptionAction;
 use App\Http\Resources\Customer\PrescriptionResource;
 use App\Models\Prescription;
 use Illuminate\Http\Request;

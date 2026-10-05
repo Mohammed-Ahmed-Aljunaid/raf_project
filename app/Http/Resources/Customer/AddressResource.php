@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Customer;
 
+use App\Models\CustomerAddress;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * عنوان العميل للموارد.
  *
- * @mixin \App\Models\CustomerAddress
+ * @mixin CustomerAddress
  */
 class AddressResource extends JsonResource
 {
     /**
      * Transform the resource into an array.
      *
-     * @param  \Illuminate\Http\Request  $request
+     * @param  Request  $request
      * @return array<string, mixed>
      */
     public function toArray($request)

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Pharmacy;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
 
@@ -23,13 +24,13 @@ class UpdatePharmacyProfileRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
             'name' => ['sometimes', 'string', 'max:255'],
-            'phone' => ['sometimes', 'string', 'regex:/^(\+967|00967)?[5-7]\d{7}$/', 'unique:pharmacies,phone,' . Auth::id()],
+            'phone' => ['sometimes', 'string', 'regex:/^(\+967|00967)?[5-7]\d{7}$/', 'unique:pharmacies,phone,'.Auth::id()],
             'governorate' => ['sometimes', 'string', 'max:255'],
             'district' => ['sometimes', 'string', 'max:255'],
             'address' => ['sometimes', 'string'],

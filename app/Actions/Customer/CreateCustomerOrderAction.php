@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Actions\Customer;
 
+use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
+use App\Enums\PrescriptionStatus;
 use App\Models\CustomerAddress;
+use App\Models\Medicine;
 use App\Models\Order;
 use App\Models\OrderAudit;
 use App\Models\OrderItem;
 use App\Models\Prescription;
-use App\Models\User;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -24,11 +26,9 @@ class CreateCustomerOrderAction
      * Execute the action.
      *
      * @param  array<string, mixed>  $data  Validated data from the request
-     * @return Order
      */
     public function execute(array $data): Order
     {
-        // Ensure we have an authenticated user
         $user = Auth::user();
         if (! $user || ! $user->hasRole('customer')) {
             throw ValidationException::withMessages([
@@ -39,44 +39,64 @@ class CreateCustomerOrderAction
         return DB::transaction(function () use ($user, $data) {
             // Get the address to snapshot
             $address = CustomerAddress::findOrFail($data['address_id']);
-            // Ensure the address belongs to the user
             if ($address->user_id !== $user->id) {
                 throw ValidationException::withMessages([
                     'address_id' => ['العنوان غير صالح أو لا ينتمي لك.'],
                 ]);
             }
 
-            // Calculate totals from items
-            $subtotal = 0;
-            foreach ($data['items'] as $item) {
-                $subtotal += (float) $item['quantity'] * (float) $item['unit_price'];
+            // Resolve prescriptions
+            $prescriptionIds = [];
+            if (! empty($data['prescription_ids']) && is_array($data['prescription_ids'])) {
+                $prescriptionIds = array_map('intval', $data['prescription_ids']);
+            } elseif (! empty($data['prescription_id'])) {
+                $prescriptionIds = [(int) $data['prescription_id']];
             }
 
-            // Use provided delivery_fee, discount, tax or default to 0
-            $delivery_fee = $data['delivery_fee'] ?? 0.0;
-            $discount_amount = $data['discount_amount'] ?? 0.0;
-            $tax_amount = $data['tax_amount'] ?? 0.0;
+            // Verify prescription ownership
+            if (! empty($prescriptionIds)) {
+                $ownedCount = Prescription::where('user_id', $user->id)
+                    ->whereIn('id', $prescriptionIds)
+                    ->count();
 
-            $total_amount = ($subtotal + $delivery_fee) - $discount_amount + $tax_amount;
+                if ($ownedCount !== count($prescriptionIds)) {
+                    throw ValidationException::withMessages([
+                        'prescription_ids' => ['إحدى الوصفات الطبية المحددة غير صالحة أو لا تنتمي لحسابك.'],
+                    ]);
+                }
+            }
 
-            // Generate a unique order number (simple timestamp-based for now, can be improved)
-            $orderNumber = 'ORD-' . now()->timestamp . '-' . rand(1000, 9999);
+            // Ensure order has either items or prescriptions (Spec Section 5-6)
+            $hasItems = ! empty($data['items']) && is_array($data['items']) && count($data['items']) > 0;
+            $hasPrescriptions = ! empty($prescriptionIds);
 
-            // Create the order
+            if (! $hasItems && ! $hasPrescriptions) {
+                throw ValidationException::withMessages([
+                    'items' => ['يجب إضافة أدوية أو إرفاق روشتة طبية واحدة على الأقل لإنشاء الطلب.'],
+                ]);
+            }
+
+            // Generate a unique order number
+            $orderNumber = 'ORD-'.now()->timestamp.'-'.rand(1000, 9999);
+
+            // Create Order
             $order = Order::create([
                 'customer_id' => $user->id,
-                'prescription_id' => $data['prescription_id'] ?? null,
+                'prescription_id' => $prescriptionIds[0] ?? null,
                 'order_number' => $orderNumber,
-                'status' => \App\Enums\OrderStatus::Pending->value,
-                'payment_status' => \App\Enums\PaymentStatus::Pending->value,
-                'subtotal' => $subtotal,
-                'delivery_fee' => $delivery_fee,
-                'total_amount' => $total_amount,
-                'tax_amount' => $tax_amount,
-                'discount_amount' => $discount_amount,
-                'insurance_coverage' => $data['insurance_coverage'] ?? null,
+                'status' => OrderStatus::Pending->value,
+                'payment_status' => PaymentStatus::Pending->value,
+                'subtotal' => 0.00,
+                'delivery_fee' => 0.00,
+                'base_delivery_fee' => 0.00,
+                'extra_pickup_fees' => 0.00,
+                'total_pickup_points' => 1,
+                'total_amount' => 0.00,
+                'tax_amount' => 0.00,
+                'discount_amount' => 0.00,
+                'insurance_coverage' => ! empty($data['insurance_id']) ? ['insurance_id' => $data['insurance_id']] : null,
                 'customer_notes' => $data['customer_notes'] ?? null,
-                // Snapshotting the address
+                // Address snapshot
                 'address_label' => $address->label,
                 'address_governorate' => $address->governorate,
                 'address_district' => $address->district,
@@ -88,59 +108,52 @@ class CreateCustomerOrderAction
                 'address_is_default' => $address->is_default,
             ]);
 
-            // Create order items
-            foreach ($data['items'] as $itemData) {
-                OrderItem::create([
-                    'order_id' => $order->id,
-                    'prescription_id' => $itemData['prescription_id'] ?? null,
-                    'medicine_name' => $itemData['medicine_name'],
-                    'concentration' => $itemData['concentration'] ?? null,
-                    'pharmaceutical_form' => $itemData['pharmaceutical_form'] ?? null,
-                    'quantity' => (int) $itemData['quantity'],
-                    'unit_price' => (float) $itemData['unit_price'],
-                    'total_price' => (float) $itemData['quantity'] * (float) $itemData['unit_price'],
-                    'source' => $itemData['source'],
-                    'metadata' => null, // We can store additional metadata if needed
+            // Attach prescriptions to pivot
+            if (! empty($prescriptionIds)) {
+                $order->prescriptions()->sync($prescriptionIds);
+
+                // Update prescription statuses
+                Prescription::whereIn('id', $prescriptionIds)->update([
+                    'status' => PrescriptionStatus::Confirmed->value,
+                    'confirmed_at' => now(),
                 ]);
             }
 
-            // Update prescription status if provided
-            if (! empty($data['prescription_id'])) {
-                $prescription = Prescription::find($data['prescription_id']);
-                if ($prescription && $prescription->user_id === $user->id) {
-                    $prescription->update([
-                        'status' => \App\Enums\PrescriptionStatus::Confirmed->value,
-                        'confirmed_at' => now(),
+            // Create Order Items if provided
+            if ($hasItems) {
+                foreach ($data['items'] as $itemData) {
+                    $medId = $itemData['medicine_id'] ?? null;
+                    $medicine = $medId ? Medicine::find($medId) : null;
+
+                    OrderItem::create([
+                        'order_id' => $order->id,
+                        'medicine_id' => $medId,
+                        'prescription_id' => $itemData['prescription_id'] ?? ($prescriptionIds[0] ?? null),
+                        'medicine_name' => $itemData['medicine_name'] ?? ($medicine?->name ?? 'دواء'),
+                        'concentration' => $itemData['concentration'] ?? ($medicine?->concentration ?? null),
+                        'pharmaceutical_form' => $itemData['pharmaceutical_form'] ?? ($medicine?->dosage_form?->value ?? null),
+                        'quantity' => (int) $itemData['quantity'],
+                        'unit_price' => 0.00,
+                        'total_price' => 0.00,
+                        'source' => $itemData['source'] ?? 'manual',
+                        'item_status' => 'pending',
                     ]);
                 }
             }
 
-            // Also update prescription status for any prescription_id in order items
-            $prescriptionIds = array_column($data['items'], 'prescription_id');
-            $prescriptionIds = array_filter(array_unique($prescriptionIds)); // Remove nulls and duplicates
-            foreach ($prescriptionIds as $prescriptionId) {
-                $prescription = Prescription::find($prescriptionId);
-                if ($prescription && $prescription->user_id === $user->id) {
-                    $prescription->update([
-                        'status' => \App\Enums\PrescriptionStatus::Confirmed->value,
-                        'confirmed_at' => now(),
-                    ]);
-                }
-            }
-
-            // Log the action
+            // Audit log
             OrderAudit::create([
                 'order_id' => $order->id,
                 'user_id' => $user->id,
                 'action' => 'order_created',
-                'description' => "تم إنشاء طلب جديد رقم {$order->order_number}",
+                'description' => "تم إنشاء طلب جديد برقم {$order->order_number}",
                 'changes' => [
                     'before' => null,
                     'after' => $order->toArray(),
                 ],
             ]);
 
-            return $order;
+            return $order->fresh(['orderItems', 'prescriptions']);
         });
     }
 }

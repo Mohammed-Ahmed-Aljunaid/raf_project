@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\PrescriptionStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Enums\PrescriptionStatus;
 
 /**
  * وصفة طبية.
@@ -22,9 +23,14 @@ class Prescription extends Model
      */
     protected $fillable = [
         'user_id',
+        'image_path',
+        'estimated_medicine_count',
+        'customer_count_not_sure',
         'patient_name',
         'phone_number',
         'notes',
+        'pharmacist_review_notes',
+        'analysis_results',
         'status',
         'expected_medicines',
         'detected_medicines',
@@ -40,6 +46,9 @@ class Prescription extends Model
      */
     protected $casts = [
         'status' => PrescriptionStatus::class,
+        'estimated_medicine_count' => 'integer',
+        'customer_count_not_sure' => 'boolean',
+        'analysis_results' => 'array',
         'expected_medicines' => 'array',
         'detected_medicines' => 'array',
         'analyzed_at' => 'datetime',
@@ -53,6 +62,16 @@ class Prescription extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /**
+     * Get orders that include this prescription (multiple prescriptions per order support).
+     */
+    public function orders(): BelongsToMany
+    {
+        return $this->belongsToMany(Order::class, 'order_prescriptions')
+            ->withPivot('estimated_medicines')
+            ->withTimestamps();
     }
 
     /**

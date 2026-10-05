@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\InsuranceStatus;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Casts\Attribute;
-use App\Enums\InsuranceStatus;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
@@ -56,16 +56,20 @@ class Insurance extends Model
 
     /**
      * Get the user that owns the insurance.
+     *
+     * @return BelongsTo<User, Insurance>
      */
-    public function user(): BelongsTo<User, Insurance>
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
     /**
      * Get the insurance coverages for this insurance.
+     *
+     * @return HasMany<InsuranceCoverage, Insurance>
      */
-    public function coverages(): HasMany<InsuranceCoverage, Insurance>
+    public function coverages(): HasMany
     {
         return $this->hasMany(InsuranceCoverage::class);
     }
@@ -88,8 +92,10 @@ class Insurance extends Model
 
     /**
      * Get the expiration date as a Carbon instance.
+     *
+     * @return Attribute<Carbon|null, mixed>
      */
-    public function expirationDate(): Attribute<Carbon|null, mixed>
+    public function expirationDate(): Attribute
     {
         return Attribute::make(
             get: fn (mixed $value) => $value ? Carbon::parse($value) : null,

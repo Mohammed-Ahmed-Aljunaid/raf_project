@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Customer;
 
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\UploadedFile;
 
 /**
@@ -15,8 +14,7 @@ class ReadPrescriptionUploadAction
     /**
      * Execute the action.
      *
-     * @param  UploadedFile  $file
-     * @return string        The path to the stored file.
+     * @return string The path to the stored file.
      */
     public function execute(UploadedFile $file): string
     {
