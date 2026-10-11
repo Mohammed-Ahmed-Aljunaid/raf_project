@@ -17,10 +17,10 @@ enum WalletTransactionType: string
     public function label(): string
     {
         return match ($this) {
-            self::Deposit => __('Deposit'),
-            self::Withdrawal => __('Withdrawal'),
-            self::Payment => __('Payment'),
-            self::Refund => __('Refund'),
+            self::Deposit => 'إيداع رصيد',
+            self::Withdrawal => 'سحب رصيد',
+            self::Payment => 'دفع قيمة طلب',
+            self::Refund => 'استرداد مالي',
         };
     }
 }

@@ -1,7 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
+use App\Enums\DosageForm;
 use App\Models\Medicine;
 use Illuminate\Support\Collection;
 
@@ -41,11 +44,11 @@ class MedicineSearchService
 
         // Apply concentration range filters
         if (! empty($filters['min_concentration'])) {
-            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS UNSIGNED) >= ?)", [$filters['min_concentration']]);
+            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) >= ?)", [$filters['min_concentration']]);
         }
 
         if (! empty($filters['max_concentration'])) {
-            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS UNSIGNED) <= ?)", [$filters['max_concentration']]);
+            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) <= ?)", [$filters['max_concentration']]);
         }
 
         // Apply active status filter
@@ -83,13 +86,17 @@ class MedicineSearchService
             ->limit($limit)
             ->get(['id', 'name', 'active_ingredient', 'concentration', 'dosage_form'])
             ->map(function ($medicine) {
+                $dosageFormVal = $medicine->dosage_form instanceof DosageForm
+                    ? $medicine->dosage_form->value
+                    : ($medicine->dosage_form?->value ?? (string) $medicine->dosage_form);
+
                 return [
                     'id' => $medicine->id,
                     'name' => $medicine->name,
                     'active_ingredient' => $medicine->active_ingredient,
                     'concentration' => $medicine->concentration,
-                    'dosage_form' => $medicine->dosage_form->value,
-                    'display' => $medicine->name.' - '.$medicine->concentration.' '.$medicine->dosage_form->value,
+                    'dosage_form' => $dosageFormVal,
+                    'display' => $medicine->name.' - '.$medicine->concentration.' '.$dosageFormVal,
                 ];
             });
     }
@@ -99,7 +106,13 @@ class MedicineSearchService
      */
     public function getDosageForms(): array
     {
-        return Medicine::distinct()->pluck('dosage_form')->map(fn ($form) => $form->value)->toArray();
+        return Medicine::whereNotNull('dosage_form')
+            ->distinct()
+            ->pluck('dosage_form')
+            ->map(fn ($form) => $form instanceof DosageForm ? $form->value : ($form?->value ?? (string) $form))
+            ->filter()
+            ->values()
+            ->toArray();
     }
 
     /**

@@ -112,20 +112,14 @@ class CustomerInsuranceController extends Controller
     /**
      * Set the specified insurance as active.
      */
-    public function setActive(Insurance $insurance)
+    public function setActive(Insurance $insurance): InsuranceResource
     {
         // Ensure the insurance belongs to the authenticated user
         if ($insurance->user_id !== Auth::id()) {
             abort(403);
         }
 
-        // Set all other insurances of the user to inactive
-        Insurance::where('user_id', $insurance->user_id)
-            ->where('id', '!=', $insurance->id)
-            ->update(['status' => 'pending']); // or maybe we keep them as they are? Let's set to pending as per SRA, but note: the SRA says can have multiple if allowed. We'll just set the selected one to active and leave others as they are? Actually, the requirement is to set active. We'll just set the selected one to active and if there was another active, we don't change it? But the SRA says can have multiple if allowed. So we don't need to deactivate others.
-
-        // Actually, let's just set the selected one to active and leave others as they are.
-        $insurance->update(['status' => 'active']);
+        $insurance->update(['status' => \App\Enums\InsuranceStatus::Active->value]);
 
         return new InsuranceResource($insurance);
     }

@@ -26,15 +26,20 @@ class PrescriptionReadResource extends JsonResource
      * @param  Request  $request
      * @return array<string, mixed>
      */
-    public function toArray($request)
+    public function toArray(Request $request): array
     {
+        $isArr = is_array($this->resource);
+
+        $createdAt = $isArr ? ($this->resource['created_at'] ?? null) : $this->created_at;
+        $updatedAt = $isArr ? ($this->resource['updated_at'] ?? null) : $this->updated_at;
+
         return [
-            'id' => $this->id,
-            'file_path' => $this->file_path,
-            'analysis_results' => $this->analysis_results,
-            'status' => $this->status,
-            'created_at' => $this->created_at?->toIso8601String(),
-            'updated_at' => $this->updated_at?->toIso8601String(),
+            'id' => $isArr ? ($this->resource['id'] ?? null) : $this->id,
+            'file_path' => $isArr ? ($this->resource['file_path'] ?? null) : $this->file_path,
+            'analysis_results' => $isArr ? ($this->resource['analysis_results'] ?? null) : $this->analysis_results,
+            'status' => $isArr ? ($this->resource['status'] ?? null) : $this->status,
+            'created_at' => $createdAt instanceof \DateTimeInterface ? $createdAt->toIso8601String() : $createdAt,
+            'updated_at' => $updatedAt instanceof \DateTimeInterface ? $updatedAt->toIso8601String() : $updatedAt,
         ];
     }
 }

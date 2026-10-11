@@ -38,6 +38,8 @@ return new class extends Migration
                 ->default(UserStatus::Active->value)
                 ->index();
 
+            $table->json('notification_preferences')->nullable();
+
             $table->rememberToken();
             $table->timestamps();
         });

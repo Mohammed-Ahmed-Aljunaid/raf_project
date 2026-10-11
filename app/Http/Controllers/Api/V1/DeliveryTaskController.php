@@ -50,12 +50,15 @@ class DeliveryTaskController extends Controller
             return ApiResponse::error('حساب الموظف غير مسجل كسائق توصيل.', null, 403);
         }
 
-        $tasks = DeliveryTask::with(['order', 'pickups.pharmacy', 'taskMedicines'])
+        $tasks = DeliveryTask::with(['order.customer', 'pickups.pharmacy', 'taskMedicines.orderItem'])
             ->where('delivery_employee_id', $employee->id)
             ->latest()
             ->paginate((int) $request->input('per_page', 15));
 
-        return ApiResponse::success($tasks, 'تم جلب مهام التوصيل المسندة بنجاح.');
+        return ApiResponse::success(
+            DeliveryTaskResource::collection($tasks),
+            'تم جلب مهام التوصيل المسندة بنجاح.'
+        );
     }
 
     /**
@@ -72,10 +75,8 @@ class DeliveryTaskController extends Controller
             (int) $validated['delivery_employee_id']
         );
 
-        $this->taskExecutionService->initializeTaskMedicines($deliveryTask->id);
-
         return ApiResponse::success(
-            new DeliveryTaskResource($deliveryTask->load(['order', 'taskMedicines', 'pickups'])),
+            new DeliveryTaskResource($deliveryTask->load(['order.customer', 'taskMedicines.orderItem', 'pickups.pharmacy', 'deliveryEmployee'])),
             'تم إسناد مهمة التوصيل للسائق بنجاح.',
             201
         );
@@ -86,14 +87,25 @@ class DeliveryTaskController extends Controller
      *
      * GET /api/v1/delivery-tasks/{id}
      */
-    public function show(int $id): JsonResponse
+    public function show(Request $request, int $id): JsonResponse
     {
         $deliveryTask = DeliveryTask::with([
             'order.customer',
             'deliveryEmployee.user',
             'pickups.pharmacy',
-            'taskMedicines',
+            'taskMedicines.orderItem',
         ])->findOrFail($id);
+
+        $user = $request->user();
+        if ($user) {
+            $isAssignedDriver = $deliveryTask->deliveryEmployee && $deliveryTask->deliveryEmployee->user_id === $user->id;
+            $isOrderCustomer = $deliveryTask->order && $deliveryTask->order->customer_id === $user->id;
+            $isStaff = method_exists($user, 'isStaff') && $user->isStaff();
+
+            if (! $isAssignedDriver && ! $isOrderCustomer && ! $isStaff) {
+                return ApiResponse::error('غير مصرح لك باستعراض بيانات هذه المهمة.', null, 403);
+            }
+        }
 
         return ApiResponse::success(
             new DeliveryTaskResource($deliveryTask),
@@ -111,12 +123,20 @@ class DeliveryTaskController extends Controller
         int $medicineId,
         VerifyPickupMedicineAction $action
     ): JsonResponse {
-        $taskMedicine = DeliveryTaskMedicine::findOrFail($medicineId);
+        $taskMedicine = DeliveryTaskMedicine::with(['deliveryTask.deliveryEmployee'])->findOrFail($medicineId);
+
+        $user = $request->user();
+        $isAssignedDriver = $taskMedicine->deliveryTask?->deliveryEmployee?->user_id === $user->id;
+        $isStaff = method_exists($user, 'isStaff') && $user->isStaff();
+
+        if (! $isAssignedDriver && ! $isStaff) {
+            return ApiResponse::error('غير مصرح لك بإجراء فحص هذا الدواء.', null, 403);
+        }
 
         $updated = $action->execute($taskMedicine, $request->validated());
 
         return ApiResponse::success(
-            $updated,
+            $updated->load('orderItem'),
             'تم فحص الدواء وتحديث حالة المطابقة والصلاحية بنجاح.'
         );
     }
@@ -131,12 +151,20 @@ class DeliveryTaskController extends Controller
         int $pickupId,
         CompletePharmacyPickupAction $action
     ): JsonResponse {
-        $pickup = DeliveryTaskPickup::findOrFail($pickupId);
+        $pickup = DeliveryTaskPickup::with(['deliveryTask.deliveryEmployee'])->findOrFail($pickupId);
+
+        $user = $request->user();
+        $isAssignedDriver = $pickup->deliveryTask?->deliveryEmployee?->user_id === $user->id;
+        $isStaff = method_exists($user, 'isStaff') && $user->isStaff();
+
+        if (! $isAssignedDriver && ! $isStaff) {
+            return ApiResponse::error('غير مصرح لك بإتمام استلام هذه المحطة.', null, 403);
+        }
 
         $completedPickup = $action->execute($pickup, $request->input('handover_code'));
 
         return ApiResponse::success(
-            $completedPickup,
+            $completedPickup->load('pharmacy'),
             'تم إتمام استلام الأدوية من الصيدلية وانتقالها لعهدة السائق بنجاح.'
         );
     }
@@ -151,7 +179,15 @@ class DeliveryTaskController extends Controller
         int $id,
         ConfirmDeliveryToCustomerAction $action
     ): JsonResponse {
-        $task = DeliveryTask::findOrFail($id);
+        $task = DeliveryTask::with(['deliveryEmployee', 'order'])->findOrFail($id);
+
+        $user = $request->user();
+        $isAssignedDriver = $task->deliveryEmployee?->user_id === $user->id;
+        $isStaff = method_exists($user, 'isStaff') && $user->isStaff();
+
+        if (! $isAssignedDriver && ! $isStaff) {
+            return ApiResponse::error('غير مصرح لك بتأكيد تسليم هذا الطلب.', null, 403);
+        }
 
         $order = $action->execute($task, $request->input('otp'));
 
@@ -171,12 +207,20 @@ class DeliveryTaskController extends Controller
         int $medicineId,
         ReportPickupIssueAction $action
     ): JsonResponse {
-        $taskMedicine = DeliveryTaskMedicine::findOrFail($medicineId);
+        $taskMedicine = DeliveryTaskMedicine::with(['deliveryTask.deliveryEmployee'])->findOrFail($medicineId);
+
+        $user = $request->user();
+        $isAssignedDriver = $taskMedicine->deliveryTask?->deliveryEmployee?->user_id === $user->id;
+        $isStaff = method_exists($user, 'isStaff') && $user->isStaff();
+
+        if (! $isAssignedDriver && ! $isStaff) {
+            return ApiResponse::error('غير مصرح لك بتسجيل بلاغ عن هذا الدواء.', null, 403);
+        }
 
         $updated = $action->execute($taskMedicine, $request->validated());
 
         return ApiResponse::success(
-            $updated,
+            $updated->load('orderItem'),
             'تم تسجيل بلاغ المشكلة بنجاح وإشعار غرفة العمليات للمتابعة.'
         );
     }

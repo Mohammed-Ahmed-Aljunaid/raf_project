@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -17,7 +19,13 @@ return new class extends Migration
             $table->foreignId('order_id')->nullable()->constrained()->onDelete('set null'); // Complaint can be about an order or general
             $table->string('type'); // e.g., wrong_medication, damaged_package, etc.
             $table->text('description');
-            $table->enum('status', ['open', 'in_progress', 'resolved', 'closed'])->default('open');
+            $table->string('status', 50)->default('open')->index();
+            $table->string('resolution')->nullable();
+            $table->text('resolution_notes')->nullable();
+            $table->decimal('refund_amount', 10, 2)->nullable();
+            $table->json('evidence_files')->nullable();
+            $table->foreignId('resolved_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->timestamp('resolved_at')->nullable();
             $table->timestamps();
             $table->softDeletes();
 

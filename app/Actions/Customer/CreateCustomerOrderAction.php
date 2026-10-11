@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\OrderAudit;
 use App\Models\OrderItem;
 use App\Models\Prescription;
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -27,25 +28,25 @@ class CreateCustomerOrderAction
      *
      * @param  array<string, mixed>  $data  Validated data from the request
      */
-    public function execute(array $data): Order
+    public function execute(array $data, ?User $user = null): Order
     {
-        $user = Auth::user();
+        $user = $user ?? Auth::user();
         if (! $user || ! $user->hasRole('customer')) {
             throw ValidationException::withMessages([
-                'user' => ['غير مصرح به.'],
+                'user' => ['المستخدم غير مصرح به أو ليس عميلاً مسجلاً.'],
             ]);
         }
 
         return DB::transaction(function () use ($user, $data) {
-            // Get the address to snapshot
-            $address = CustomerAddress::findOrFail($data['address_id']);
-            if ($address->user_id !== $user->id) {
+            // 1. استخراج وفحص العنوان الخاص بالعميل عبر العلاقة المباشرة
+            $address = $user->customerAddresses()->find($data['address_id']);
+            if (! $address) {
                 throw ValidationException::withMessages([
-                    'address_id' => ['العنوان غير صالح أو لا ينتمي لك.'],
+                    'address_id' => ['العنوان المحدد غير موجود أو لا ينتمي لحسابك.'],
                 ]);
             }
 
-            // Resolve prescriptions
+            // 2. معالجة وتوحيد معرفات الروشتات المرفقة
             $prescriptionIds = [];
             if (! empty($data['prescription_ids']) && is_array($data['prescription_ids'])) {
                 $prescriptionIds = array_map('intval', $data['prescription_ids']);
@@ -53,9 +54,9 @@ class CreateCustomerOrderAction
                 $prescriptionIds = [(int) $data['prescription_id']];
             }
 
-            // Verify prescription ownership
+            // 3. التحقق من ملكية الروشتات عبر علاقة العميل المباشرة
             if (! empty($prescriptionIds)) {
-                $ownedCount = Prescription::where('user_id', $user->id)
+                $ownedCount = $user->prescriptions()
                     ->whereIn('id', $prescriptionIds)
                     ->count();
 
@@ -76,12 +77,10 @@ class CreateCustomerOrderAction
                 ]);
             }
 
-            // Generate a unique order number
+            // 4. إنشاء سجل الطلب عبر علاقة العميل مباشرة
             $orderNumber = 'ORD-'.now()->timestamp.'-'.rand(1000, 9999);
 
-            // Create Order
-            $order = Order::create([
-                'customer_id' => $user->id,
+            $order = $user->orders()->create([
                 'prescription_id' => $prescriptionIds[0] ?? null,
                 'order_number' => $orderNumber,
                 'status' => OrderStatus::Pending->value,
@@ -97,6 +96,17 @@ class CreateCustomerOrderAction
                 'insurance_coverage' => ! empty($data['insurance_id']) ? ['insurance_id' => $data['insurance_id']] : null,
                 'customer_notes' => $data['customer_notes'] ?? null,
                 // Address snapshot
+                'delivery_address_snapshot' => [
+                    'label' => $address->label,
+                    'governorate' => $address->governorate,
+                    'district' => $address->district,
+                    'description' => $address->description,
+                    'landmark' => $address->landmark,
+                    'notes' => $address->notes,
+                    'latitude' => $address->latitude,
+                    'longitude' => $address->longitude,
+                    'is_default' => $address->is_default,
+                ],
                 'address_label' => $address->label,
                 'address_governorate' => $address->governorate,
                 'address_district' => $address->district,

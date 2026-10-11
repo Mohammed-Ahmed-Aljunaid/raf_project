@@ -14,14 +14,14 @@ class AdminUserSeeder extends Seeder
     public function run(): void
     {
         // 🟨 افتراض معتمد للـMVP: بيانات Admin افتراضية (غيّرها لاحقاً)
-        $adminPhone = '+967700000000';
-        $adminEmail = 'admin@raf.local';
-        $adminPassword = 'ChangeMe123!';
+        $adminPhone = '+967779991596';
+        $adminEmail = 'mohammed.ahmed.aljunaid@raf.local';
+        $adminPassword = '779991596';
 
         $admin = User::query()->updateOrCreate(
             ['phone' => $adminPhone],
             [
-                'name' => 'Super Admin',
+                'name' => 'محمد احمد الجنيد',
                 'email' => $adminEmail,
                 'governorate' => 'صنعاء',
                 'district' => 'التحرير',

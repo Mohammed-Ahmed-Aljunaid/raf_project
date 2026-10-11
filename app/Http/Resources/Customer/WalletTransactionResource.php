@@ -28,13 +28,16 @@ class WalletTransactionResource extends JsonResource
      * @param  Request  $request
      * @return array<string, mixed>
      */
-    public function toArray($request)
+    public function toArray(Request $request): array
     {
         return [
             'id' => $this->id,
-            'type' => [
+            'type' => $this->type instanceof WalletTransactionType ? [
                 'value' => $this->type->value,
                 'label' => $this->type->label(),
+            ] : [
+                'value' => (string) $this->type,
+                'label' => (string) $this->type,
             ],
             'amount' => $this->amount,
             'balance_after' => $this->balance_after,

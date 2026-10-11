@@ -87,17 +87,6 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------
-    | User (requires sanctum token)
-    |----------------------------------------------------------
-    */
-    Route::middleware('auth:sanctum')->prefix('users')->group(function () {
-        // Profile endpoints
-        Route::get('/profile', [CustomerProfileController::class, 'show']);
-        Route::put('/profile', [CustomerProfileController::class, 'update']);
-    });
-
-    /*
-    |----------------------------------------------------------
     | Customer (تتطلب توكن)
     |----------------------------------------------------------
     */
@@ -151,7 +140,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/prescription-reader/upload', [PrescriptionReaderController::class, 'upload']);
         Route::post('/prescription-reader/analyze', [PrescriptionReaderController::class, 'analyze']);
         Route::get('/prescription-reader/{id}/results', [PrescriptionReaderController::class, 'results']);
+        Route::get('/prescription-reader/results', [PrescriptionReaderController::class, 'results']);
         Route::post('/prescription-reader/{id}/convert-to-order', [PrescriptionReaderController::class, 'convertToOrder']);
+        Route::post('/prescription-reader/convert-to-order', [PrescriptionReaderController::class, 'convertToOrder']);
 
         // Support/Complaint
         Route::post('/complaints', [CustomerComplaintController::class, 'store']);

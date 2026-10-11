@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Enums\PharmacyStatus;
@@ -34,6 +36,9 @@ class Pharmacy extends Authenticatable
         'license_file',
         'insurance_networks',
         'status',
+        'rejection_reason',
+        'admin_notes',
+        'approved_at',
         'otp_code_hash',
         'otp_expires_at',
         'phone_verified_at',
@@ -61,6 +66,7 @@ class Pharmacy extends Authenticatable
             'longitude' => 'float',
             'license_issued_at' => 'date',
             'license_expires_at' => 'date',
+            'approved_at' => 'datetime',
             'otp_expires_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'insurance_networks' => 'string',

@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Pharmacy;
 use App\Models\PharmacyOffer;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -24,7 +25,7 @@ class ConfirmPharmacyReservationAction
      * @param  array{notes?: string|null}  $data
      * @return array<string, mixed>
      */
-    public function execute(Pharmacy $pharmacy, int $orderId, array $data = []): array
+    public function execute(Authenticatable|Pharmacy $pharmacy, int $orderId, array $data = []): array
     {
         return DB::transaction(function () use ($pharmacy, $orderId, $data) {
             $order = Order::findOrFail($orderId);

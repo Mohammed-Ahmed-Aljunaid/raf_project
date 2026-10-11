@@ -27,7 +27,7 @@ class ReportPickupIssueRequest extends FormRequest
             'reason' => [
                 'required',
                 'string',
-                'in:wrong_medicine,wrong_concentration,wrong_dosage_form,wrong_package,insufficient_quantity,unapproved_alternative,expired,near_expiry_unacceptable,damaged_package,not_available,other',
+                'in:wrong_medicine,wrong_concentration,wrong_form,wrong_dosage_form,wrong_package,insufficient_quantity,unapproved_alternative,expired,near_expiry_unacceptable,damaged,damaged_package,missing,not_available,other',
             ],
             'notes' => ['nullable', 'string', 'max:1000'],
             'image' => ['nullable', 'image', 'max:10240'], // 10MB max image evidence

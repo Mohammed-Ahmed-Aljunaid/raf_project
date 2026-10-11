@@ -6,25 +6,28 @@ namespace App\Http\Controllers\Api\V1\Customer;
 
 use App\Actions\Customer\CreateOrderFromReaderPrescriptionAction;
 use App\Actions\Customer\ReadPrescriptionAnalyzeAction;
-use App\Actions\Customer\ReadPrescriptionUploadAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\ReadPrescriptionAnalyzeRequest;
 use App\Http\Requests\Customer\ReadPrescriptionConvertToOrderRequest;
 use App\Http\Requests\Customer\ReadPrescriptionUploadRequest;
 use App\Http\Resources\Customer\PrescriptionReadResource;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
 
 /**
  * Prescription Reader Controller (standalone service).
+ *
+ * 🟩 من الوثيقة: القسم الرابع — خدمة "اقرأ لي وصفتي" (البند ١٨).
+ * تتيح فحص الوصفة واستخراج الأدوية كخدمة مستقلة مع خيار تحويلها إلى طلب شراء لاحقاً.
  */
 class PrescriptionReaderController extends Controller
 {
     /**
      * Upload a prescription for reading (without creating an order).
      */
-    public function upload(ReadPrescriptionUploadRequest $request, ReadPrescriptionUploadAction $action)
+    public function upload(ReadPrescriptionUploadRequest $request): JsonResponse
     {
-        $filePath = $action->execute($request->file('file'));
+        $filePath = $request->file('file')->store('temporary/prescriptions', 'public');
 
         return response()->json(['file_path' => $filePath]);
     }
@@ -32,10 +35,12 @@ class PrescriptionReaderController extends Controller
     /**
      * Analyze a prescription for the reader service.
      */
-    public function analyze(ReadPrescriptionAnalyzeRequest $request, ReadPrescriptionAnalyzeAction $action)
+    public function analyze(ReadPrescriptionAnalyzeRequest $request, ReadPrescriptionAnalyzeAction $action): PrescriptionReadResource
     {
         $filePath = 'temporary/prescriptions/'.basename($request->input('file_path'));
-        $analysisResults = $action->execute($filePath);
+        $expectedCount = $request->input('expected_count') !== null ? (int) $request->input('expected_count') : null;
+
+        $analysisResults = $action->execute($filePath, $expectedCount);
 
         // Cache the analysis results for 1 hour (or until conversion)
         Cache::put($filePath, $analysisResults, now()->addHour());
@@ -50,9 +55,10 @@ class PrescriptionReaderController extends Controller
     /**
      * Get the analysis results for a prescription.
      */
-    public function results(ReadPrescriptionAnalyzeRequest $request)
+    public function results(ReadPrescriptionAnalyzeRequest $request, ?string $id = null): PrescriptionReadResource
     {
-        $filePath = 'temporary/prescriptions/'.basename($request->input('file_path'));
+        $inputPath = $request->input('file_path') ?: $id;
+        $filePath = 'temporary/prescriptions/'.basename((string) $inputPath);
         $analysisResults = Cache::get($filePath);
 
         if (! $analysisResults) {
@@ -69,10 +75,14 @@ class PrescriptionReaderController extends Controller
     /**
      * Convert prescription reader results to an order.
      */
-    public function convertToOrder(ReadPrescriptionConvertToOrderRequest $request, CreateOrderFromReaderPrescriptionAction $action)
-    {
-        $filePath = 'temporary/prescriptions/'.basename($request->input('file_path'));
-        $order = $action->execute($filePath);
+    public function convertToOrder(
+        ReadPrescriptionConvertToOrderRequest $request,
+        CreateOrderFromReaderPrescriptionAction $action,
+        ?string $id = null
+    ): JsonResponse {
+        $inputPath = $request->input('file_path') ?: $id;
+        $filePath = 'temporary/prescriptions/'.basename((string) $inputPath);
+        $order = $action->execute($filePath, $request->user());
 
         return response()->json([
             'message' => 'Prescription converted to order successfully.',

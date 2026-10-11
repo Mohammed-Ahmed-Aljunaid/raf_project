@@ -30,7 +30,7 @@ class CustomerOrderOfferController extends Controller
         int $orderId,
         OfferComparisonEngineService $comparisonEngine
     ): JsonResponse {
-        $order = Order::where('customer_id', $request->user()->id)->findOrFail($orderId);
+        $order = $request->user()->orders()->findOrFail($orderId);
 
         $comparison = $comparisonEngine->compareOffers($order);
 
@@ -47,7 +47,7 @@ class CustomerOrderOfferController extends Controller
         int $orderId,
         AcceptPharmacyOfferAction $action
     ): JsonResponse {
-        $order = Order::where('customer_id', $request->user()->id)->findOrFail($orderId);
+        $order = $request->user()->orders()->findOrFail($orderId);
 
         $confirmedOrder = $action->execute(
             $order,

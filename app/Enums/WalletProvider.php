@@ -20,13 +20,13 @@ enum WalletProvider: string
     public function label(): string
     {
         return match ($this) {
-            self::Jeeb => __(' جيب'),
-            self::Kuraimi => __('الكريمي '),
-            self::OneCash => __('ون كاش'),
-            self::Floosak => __('فلوسك'),
-            self::JawwalPay => __('جوالي'),
-            self::Cash => __('كاش'),
-            self::Other => __('أخرى'),
+            self::Jeeb => 'جيب',
+            self::Kuraimi => 'الكريمي',
+            self::OneCash => 'ون كاش',
+            self::Floosak => 'فلوسك',
+            self::JawwalPay => 'جوالي',
+            self::Cash => 'كاش',
+            self::Other => 'أخرى',
         };
     }
 }

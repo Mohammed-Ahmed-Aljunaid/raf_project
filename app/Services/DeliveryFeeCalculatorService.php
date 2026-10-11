@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\SystemSetting;
+
 /**
  * DeliveryFeeCalculatorService
  *
@@ -55,18 +57,22 @@ class DeliveryFeeCalculatorService
         string $priority = 'standard'
     ): array {
         $pickupPointsCount = max(1, $pickupPointsCount);
-        $baseFee = self::DEFAULT_BASE_FEE_YR;
+        $baseFee = (float) SystemSetting::get('base_delivery_fee', self::DEFAULT_BASE_FEE_YR);
+        $extraStopFee = (float) SystemSetting::get('extra_pickup_stop_fee', self::EXTRA_PICKUP_STOP_FEE_YR);
+        $kmRate = (float) SystemSetting::get('km_rate', self::KM_RATE_YR);
+        $includedKm = (float) SystemSetting::get('included_km', self::INCLUDED_KM);
+        $urgentPriorityFee = (float) SystemSetting::get('urgent_priority_fee', 500.0);
 
-        // Additional stops fee (0 if 1 pharmacy, +400 YR for each additional pharmacy)
+        // Additional stops fee (0 if 1 pharmacy, extra fee for each additional pharmacy)
         $extraStops = max(0, $pickupPointsCount - 1);
-        $extraPickupFees = $extraStops * self::EXTRA_PICKUP_STOP_FEE_YR;
+        $extraPickupFees = $extraStops * $extraStopFee;
 
         // Distance surcharge for distance exceeding included km
-        $billableDistanceKm = max(0.0, $totalDistanceKm - self::INCLUDED_KM);
-        $distanceFee = round($billableDistanceKm * self::KM_RATE_YR, 2);
+        $billableDistanceKm = max(0.0, $totalDistanceKm - $includedKm);
+        $distanceFee = round($billableDistanceKm * $kmRate, 2);
 
         // Urgency / priority surcharge (e.g. 500 YR for urgent immediate delivery)
-        $priorityFee = ($priority === 'urgent') ? 500.0 : 0.0;
+        $priorityFee = ($priority === 'urgent') ? $urgentPriorityFee : 0.0;
 
         $totalFee = $baseFee + $extraPickupFees + $distanceFee + $priorityFee;
 

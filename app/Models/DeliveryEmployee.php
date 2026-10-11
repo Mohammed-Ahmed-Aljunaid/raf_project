@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -68,5 +70,18 @@ class DeliveryEmployee extends Model
     public function currentTask(): HasMany
     {
         return $this->hasMany(DeliveryTask::class)->whereNotNull('delivery_employee_id');
+    }
+
+    /**
+     * Get the currently active delivery task (single).
+     */
+    public function activeTask(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(DeliveryTask::class)
+            ->whereNotIn('status', [
+                \App\Enums\DeliveryTaskStatus::Delivered,
+                \App\Enums\DeliveryTaskStatus::Cancelled,
+                \App\Enums\DeliveryTaskStatus::Failed,
+            ]);
     }
 }

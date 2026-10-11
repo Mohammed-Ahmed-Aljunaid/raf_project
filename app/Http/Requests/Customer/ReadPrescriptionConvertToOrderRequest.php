@@ -46,6 +46,10 @@ class ReadPrescriptionConvertToOrderRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        // No special preparation needed.
+        if (! $this->has('file_path') && $this->route('id')) {
+            $this->merge([
+                'file_path' => (string) $this->route('id'),
+            ]);
+        }
     }
 }

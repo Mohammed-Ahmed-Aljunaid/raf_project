@@ -44,11 +44,14 @@ class VerifyPickupMedicineAction
             $expiryDate = Carbon::parse($data['expiration_date']);
             $today = Carbon::today('Asia/Aden');
 
-            // Evaluate Near-Expiration Policy (Spec Section 13, Points 51-52)
+            // Evaluate Near-Expiration Policy using dynamic settings (Spec Section 13, Points 51-52)
+            $thresholdDays = (int) \App\Models\SystemSetting::get('near_expiry_threshold_days', 180);
+            $diffDays = (int) $today->diffInDays($expiryDate, false);
+
             $expiryStatus = 'valid';
-            if ($expiryDate->isPast()) {
+            if ($diffDays < 0 || $expiryDate->isPast()) {
                 $expiryStatus = 'expired_rejected';
-            } elseif ($expiryDate->diffInMonths($today) < self::NEAR_EXPIRY_THRESHOLD_MONTHS) {
+            } elseif ($diffDays < $thresholdDays) {
                 $expiryStatus = 'near_expiry_review';
             }
 
@@ -67,7 +70,7 @@ class VerifyPickupMedicineAction
                 $problemReason = 'expired';
             }
 
-            $isVerified = ($expiryStatus === 'valid' && empty($problemReason) && $data['quantity_actual'] >= $taskMedicine->quantity_expected);
+            $isVerified = ($expiryStatus === 'valid' && empty($problemReason) && (int) $data['quantity_actual'] >= (int) $taskMedicine->quantity_expected);
 
             $taskMedicine->update([
                 'quantity_actual' => (int) $data['quantity_actual'],
@@ -75,7 +78,7 @@ class VerifyPickupMedicineAction
                 'expiry_status' => $expiryStatus,
                 'barcode_scanned' => $data['barcode_scanned'] ?? null,
                 'problem_reason' => $problemReason,
-                'problem_image' => $problemImagePath,
+                'problem_image' => $problemImagePath ?? $taskMedicine->problem_image,
                 'driver_notes' => $data['driver_notes'] ?? null,
                 'is_verified' => $isVerified,
                 'verified_at' => now(),

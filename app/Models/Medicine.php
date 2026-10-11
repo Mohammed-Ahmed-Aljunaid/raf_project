@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Enums\DosageForm;
@@ -21,6 +23,8 @@ class Medicine extends Model
         'active_ingredient',
         'concentration',
         'dosage_form',
+        'requires_prescription',
+        'max_price',
         'manufacturer',
         'package_size',
         'description',
@@ -33,6 +37,8 @@ class Medicine extends Model
      */
     protected $casts = [
         'is_active' => 'boolean',
+        'requires_prescription' => 'boolean',
+        'max_price' => 'decimal:2',
         'dosage_form' => DosageForm::class,
     ];
 
@@ -60,7 +66,7 @@ class Medicine extends Model
                 }
 
                 if ($this->dosage_form) {
-                    $parts[] = $this->dosage_form->value;
+                    $parts[] = $this->dosage_form instanceof DosageForm ? $this->dosage_form->label() : (string) $this->dosage_form;
                 }
 
                 return implode(' - ', $parts);

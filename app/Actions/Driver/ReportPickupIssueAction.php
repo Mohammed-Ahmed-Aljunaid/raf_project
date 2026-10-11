@@ -33,8 +33,12 @@ class ReportPickupIssueAction
     {
         return DB::transaction(function () use ($taskMedicine, $data) {
             $imagePath = null;
-            if (isset($data['image']) && $data['image'] instanceof UploadedFile) {
-                $imagePath = $data['image']->store('delivery-issues', 'public');
+            if (isset($data['image'])) {
+                if ($data['image'] instanceof UploadedFile) {
+                    $imagePath = $data['image']->store('delivery-issues', 'public');
+                } elseif (is_string($data['image'])) {
+                    $imagePath = $data['image'];
+                }
             }
 
             $reason = $data['reason'];
@@ -45,47 +49,52 @@ class ReportPickupIssueAction
             $taskMedicine->update([
                 'is_verified' => false,
                 'verification_notes' => $combinedNotes,
+                'problem_reason' => $reason,
+                'problem_image' => $imagePath ?? $taskMedicine->problem_image,
+                'driver_notes' => $notes ?? $taskMedicine->driver_notes,
             ]);
 
             $task = $taskMedicine->deliveryTask;
 
             // Update task status to ProblemReported
-            $task->update([
-                'status' => DeliveryTaskStatus::ProblemReported,
-            ]);
+            if ($task) {
+                $task->update([
+                    'status' => DeliveryTaskStatus::ProblemReported,
+                ]);
 
-            // Append to pickup stop problem notes if linked
-            $orderItem = $taskMedicine->orderItem;
-            if ($orderItem && $orderItem->pharmacy_id) {
-                $pickup = DeliveryTaskPickup::where('delivery_task_id', $task->id)
-                    ->where('pharmacy_id', $orderItem->pharmacy_id)
-                    ->first();
+                // Append to pickup stop problem notes if linked
+                $orderItem = $taskMedicine->orderItem;
+                if ($orderItem && $orderItem->pharmacy_id) {
+                    $pickup = DeliveryTaskPickup::where('delivery_task_id', $task->id)
+                        ->where('pharmacy_id', $orderItem->pharmacy_id)
+                        ->first();
 
-                if ($pickup) {
-                    $existingNotes = $pickup->problem_notes ? $pickup->problem_notes."\n" : '';
-                    $pickup->update([
-                        'problem_notes' => $existingNotes.$combinedNotes,
+                    if ($pickup) {
+                        $existingNotes = $pickup->problem_notes ? $pickup->problem_notes."\n" : '';
+                        $pickup->update([
+                            'problem_notes' => $existingNotes.$combinedNotes,
+                        ]);
+                    }
+                }
+
+                // Create Order Audit log
+                if ($task->order) {
+                    OrderAudit::create([
+                        'order_id' => $task->order->id,
+                        'action' => 'driver_pickup_issue_reported',
+                        'description' => "أبلغ السائق عن مشكلة أثناء فحص الدواء ({$orderItem?->medicine_name}): {$reason}",
+                        'metadata' => [
+                            'task_id' => $task->id,
+                            'medicine_item_id' => $taskMedicine->id,
+                            'reason' => $reason,
+                            'notes' => $notes,
+                            'image_path' => $imagePath,
+                        ],
                     ]);
                 }
             }
 
-            // Create Order Audit log
-            if ($task->order) {
-                OrderAudit::create([
-                    'order_id' => $task->order->id,
-                    'action' => 'driver_pickup_issue_reported',
-                    'description' => "أبلغ السائق عن مشكلة أثناء فحص الدواء ({$orderItem?->medicine_name}): {$reason}",
-                    'metadata' => [
-                        'task_id' => $task->id,
-                        'medicine_item_id' => $taskMedicine->id,
-                        'reason' => $reason,
-                        'notes' => $notes,
-                        'image_path' => $imagePath,
-                    ],
-                ]);
-            }
-
-            return $taskMedicine->fresh();
+            return $taskMedicine->fresh(['orderItem', 'deliveryTask']);
         });
     }
 }

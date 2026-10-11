@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
@@ -8,6 +10,8 @@ use App\Http\Requests\StoreMedicineRequest;
 use App\Http\Requests\UpdateMedicineRequest;
 use App\Http\Resources\MedicineResource;
 use App\Models\Medicine;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 /**
  * Medicine Controller for managing medicine catalog.
@@ -24,7 +28,7 @@ class MedicineController extends Controller
     /**
      * Display a listing of medicines with optional search and filtering.
      */
-    public function index(SearchMedicinesRequest $request)
+    public function index(SearchMedicinesRequest $request): AnonymousResourceCollection
     {
         $validated = $request->validated();
 
@@ -52,14 +56,12 @@ class MedicineController extends Controller
         }
 
         if (isset($validated['min_concentration']) && isset($validated['max_concentration'])) {
-            // For concentration filtering, we'd need to parse numeric values from strings
-            // This is a simplified version - in practice, you might want to store concentration as numeric
-            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS UNSIGNED) >= ?)", [$validated['min_concentration']])
-                ->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS UNSIGNED) <= ?)", [$validated['max_concentration']]);
+            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) >= ?)", [$validated['min_concentration']])
+                ->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) <= ?)", [$validated['max_concentration']]);
         } elseif (isset($validated['min_concentration'])) {
-            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS UNSIGNED) >= ?)", [$validated['min_concentration']]);
+            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) >= ?)", [$validated['min_concentration']]);
         } elseif (isset($validated['max_concentration'])) {
-            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS UNSIGNED) <= ?)", [$validated['max_concentration']]);
+            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) <= ?)", [$validated['max_concentration']]);
         }
 
         if (isset($validated['is_active'])) {
@@ -83,7 +85,7 @@ class MedicineController extends Controller
     /**
      * Store a newly created medicine in storage.
      */
-    public function store(StoreMedicineRequest $request)
+    public function store(StoreMedicineRequest $request): MedicineResource
     {
         $medicine = Medicine::create($request->validated());
 
@@ -93,7 +95,7 @@ class MedicineController extends Controller
     /**
      * Display the specified medicine.
      */
-    public function show(Medicine $medicine)
+    public function show(Medicine $medicine): MedicineResource
     {
         return new MedicineResource($medicine);
     }
@@ -101,7 +103,7 @@ class MedicineController extends Controller
     /**
      * Update the specified medicine in storage.
      */
-    public function update(UpdateMedicineRequest $request, Medicine $medicine)
+    public function update(UpdateMedicineRequest $request, Medicine $medicine): MedicineResource
     {
         $medicine->update($request->validated());
 
@@ -111,7 +113,7 @@ class MedicineController extends Controller
     /**
      * Remove the specified medicine from storage.
      */
-    public function destroy(Medicine $medicine)
+    public function destroy(Medicine $medicine): JsonResponse
     {
         $medicine->delete();
 

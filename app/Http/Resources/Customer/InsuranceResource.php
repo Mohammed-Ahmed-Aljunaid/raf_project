@@ -32,7 +32,7 @@ class InsuranceResource extends JsonResource
      * @param  Request  $request
      * @return array<string, mixed>
      */
-    public function toArray($request)
+    public function toArray(Request $request): array
     {
         return [
             'id' => $this->id,
@@ -43,12 +43,15 @@ class InsuranceResource extends JsonResource
             'card_image_url' => $this->card_image_path ? asset('storage/'.$this->card_image_path) : null,
             'expiration_date' => $this->expiration_date ? Carbon::parse($this->expiration_date)->toIso8601String() : null,
             'policy_holder_info' => $this->policy_holder_info,
-            'status' => [
+            'status' => $this->status instanceof InsuranceStatus ? [
                 'value' => $this->status->value,
                 'label' => $this->status->label(),
+            ] : [
+                'value' => (string) $this->status,
+                'label' => (string) $this->status,
             ],
-            'is_active' => $this->status->isActive(),
-            'is_expired' => $this->status->isExpired(),
+            'is_active' => $this->status instanceof InsuranceStatus ? $this->status->isActive() : false,
+            'is_expired' => $this->status instanceof InsuranceStatus ? $this->status->isExpired() : false,
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

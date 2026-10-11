@@ -26,17 +26,17 @@ class PharmacyFactory extends Factory
     public function definition()
     {
         return [
-            'name' => $this->faker->company,
-            'phone' => $this->faker->unique()->phoneNumber,
-            'password' => bcrypt('password'), // or use Hash::make('password')
-            'governorate' => $this->faker->state,
-            'district' => $this->faker->city,
-            'address' => $this->faker->address,
-            'latitude' => $this->faker->latitude,
-            'longitude' => $this->faker->longitude,
+            'name' => $this->faker->company.' فارما',
+            'phone' => '+967'.$this->faker->unique()->numerify('77#######'),
+            'password' => bcrypt('password'),
+            'governorate' => $this->faker->randomElement(['صنعاء', 'عدن', 'تعز', 'الحديدة', 'إب', 'حضرموت']),
+            'district' => 'التحرير',
+            'address' => $this->faker->streetAddress,
+            'latitude' => 15.369445,
+            'longitude' => 44.191006,
             'license_number' => $this->faker->unique()->numerify('LIC######'),
-            'license_issued_at' => $this->faker->date,
-            'license_expires_at' => $this->faker->date,
+            'license_issued_at' => now()->subYears(1),
+            'license_expires_at' => now()->addYears(2),
             'license_file' => null,
             'insurance_networks' => null,
             'status' => PharmacyStatus::UnderReview,

@@ -33,7 +33,11 @@ class VerifyPickupMedicineRequest extends FormRequest
             'quantity_actual' => ['required', 'integer', 'min:0'],
             'expiration_date' => ['required', 'date'],
             'barcode_scanned' => ['nullable', 'string', 'max:100'],
-            'problem_reason' => ['nullable', 'string', 'in:wrong_medicine,wrong_concentration,wrong_form,wrong_package,insufficient_quantity,unapproved_alternative,expired,near_expiry_unacceptable,damaged,missing,other'],
+            'problem_reason' => [
+                'nullable',
+                'string',
+                'in:wrong_medicine,wrong_concentration,wrong_form,wrong_dosage_form,wrong_package,insufficient_quantity,unapproved_alternative,expired,near_expiry_unacceptable,damaged,damaged_package,missing,not_available,other',
+            ],
             'problem_image' => ['nullable', 'file', 'image', 'max:5120'], // Max 5MB photo
             'driver_notes' => ['nullable', 'string', 'max:1000'],
         ];

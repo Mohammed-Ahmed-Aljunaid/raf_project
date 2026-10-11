@@ -35,6 +35,8 @@ class ReadPrescriptionAnalyzeRequest extends FormRequest
                     $fail('The file path is invalid.');
                 }
             }],
+            'expected_count' => ['nullable', 'integer', 'min:1'],
+            'expected_medicines_count' => ['nullable', 'integer', 'min:1'],
         ];
     }
 
@@ -43,6 +45,16 @@ class ReadPrescriptionAnalyzeRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        // No special preparation needed.
+        if (! $this->has('file_path') && $this->route('id')) {
+            $this->merge([
+                'file_path' => (string) $this->route('id'),
+            ]);
+        }
+
+        if ($this->has('expected_medicines_count') && ! $this->has('expected_count')) {
+            $this->merge([
+                'expected_count' => $this->input('expected_medicines_count'),
+            ]);
+        }
     }
 }

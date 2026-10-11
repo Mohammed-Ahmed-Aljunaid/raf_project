@@ -58,14 +58,38 @@ class CreateCustomerOrderRequest extends FormRequest
     }
 
     /**
+     * Configure the validator instance.
+     */
+    public function withValidator($validator): void
+    {
+        $validator->after(function ($validator) {
+            $hasItems = ! empty($this->input('items')) && is_array($this->input('items')) && count($this->input('items')) > 0;
+            $hasPrescriptions = ! empty($this->input('prescription_ids')) || ! empty($this->input('prescription_id'));
+
+            if (! $hasItems && ! $hasPrescriptions) {
+                $validator->errors()->add('items', 'يجب إضافة أدوية أو إرفاق روشتة طبية واحدة على الأقل لإنشاء الطلب.');
+            }
+        });
+    }
+
+    /**
      * Prepare the data for validation.
      */
     protected function prepareForValidation(): void
     {
-        // Cast numeric fields in items
-        if ($this->has('items')) {
+        // Auto-fill medicine_name and attributes from medicine_id if omitted
+        if ($this->has('items') && is_array($this->input('items'))) {
             $items = $this->input('items');
             foreach ($items as $index => $item) {
+                if (! empty($item['medicine_id']) && empty($item['medicine_name'])) {
+                    $med = \App\Models\Medicine::find($item['medicine_id']);
+                    if ($med) {
+                        $items[$index]['medicine_name'] = $med->name;
+                        $items[$index]['concentration'] = $items[$index]['concentration'] ?? $med->concentration;
+                        $items[$index]['pharmaceutical_form'] = $items[$index]['pharmaceutical_form'] ?? ($med->dosage_form?->value ?? 'tablet');
+                    }
+                }
+
                 if (isset($item['quantity'])) {
                     $items[$index]['quantity'] = (int) $item['quantity'];
                 }

@@ -16,9 +16,9 @@ enum PaymentMethod: string
     public function label(): string
     {
         return match ($this) {
-            self::Cash => __('Cash'),
-            self::Wallet => __('Electronic Wallet'),
-            self::Insurance => __('Insurance'),
+            self::Cash => 'نقداً عند الاستلام',
+            self::Wallet => 'محفظة إلكترونية',
+            self::Insurance => 'تأمين صحي',
         };
     }
 }

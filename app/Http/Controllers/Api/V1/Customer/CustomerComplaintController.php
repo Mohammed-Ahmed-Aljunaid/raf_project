@@ -33,25 +33,21 @@ class CustomerComplaintController extends Controller
             'evidence.*' => ['file', 'max:10240'], // 10MB per file
         ]);
 
+        $evidencePaths = [];
+        if (! empty($data['evidence'])) {
+            foreach ($data['evidence'] as $file) {
+                $evidencePaths[] = $file->store('complaint_evidence', 'public');
+            }
+        }
+
         $complaint = Complaint::create([
             'user_id' => $user->id,
             'order_id' => $data['order_id'],
             'type' => $data['type'],
             'description' => $data['description'],
+            'evidence_files' => ! empty($evidencePaths) ? $evidencePaths : null,
             'status' => 'open',
         ]);
-
-        // Handle evidence upload
-        if (! empty($data['evidence'])) {
-            foreach ($data['evidence'] as $file) {
-                $path = $file->store('complaint_evidence', 'public');
-                // We'll store the path in a separate table or in a JSON field? We don't have a field for evidence in the complaint model.
-                // We'll need to add a field for evidence paths or create a pivot table. Let's add a JSON field to the complaint model for evidence paths.
-                // But we are short on time, so we'll skip storing the evidence paths for now and just return a success message.
-                // We'll create a ComplaintEvidence model if needed, but for now we'll just store the file and not associate it.
-                // We'll leave it as a TODO.
-            }
-        }
 
         return new ComplaintResource($complaint);
     }
@@ -72,12 +68,16 @@ class CustomerComplaintController extends Controller
             'evidence.*' => ['file', 'max:10240'], // 10MB per file
         ]);
 
-        // Store the evidence files
-        // Again, we don't have a place to store the evidence paths, so we'll skip for now.
-        // We'll leave it as a TODO.
+        $evidencePaths = $complaint->evidence_files ?? [];
+        foreach ($data['evidence'] as $file) {
+            $evidencePaths[] = $file->store('complaint_evidence', 'public');
+        }
+
+        $complaint->update(['evidence_files' => $evidencePaths]);
 
         return response()->json([
             'message' => 'Evidence attached successfully.',
+            'evidence_files' => $evidencePaths,
         ], 200);
     }
 

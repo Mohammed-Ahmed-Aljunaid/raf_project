@@ -11,8 +11,16 @@ class AssignDeliveryTaskRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return auth()->check() &&
-               auth()->user()->hasAnyRole(['operations', 'dispatcher', 'admin', 'operations_employee']);
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        if (method_exists($user, 'isStaff') && $user->isStaff()) {
+            return true;
+        }
+
+        return $user->hasAnyRole(['operations', 'dispatcher', 'admin', 'operations_employee']);
     }
 
     /**

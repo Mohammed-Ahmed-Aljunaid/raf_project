@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Casts\Attribute;
+use App\Enums\ComplaintStatus;
+use App\Enums\ComplaintType;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
  * Complaint model.
+ *
+ * 🟩 من الوثيقة: القسم الرابع عشر — الشكاوى والنزاعات (البنود ٦٢ إلى ٦٧).
  */
 class Complaint extends Model
 {
@@ -24,6 +28,12 @@ class Complaint extends Model
         'type',
         'description',
         'status',
+        'resolution',
+        'resolution_notes',
+        'refund_amount',
+        'evidence_files',
+        'resolved_by',
+        'resolved_at',
     ];
 
     /**
@@ -31,52 +41,38 @@ class Complaint extends Model
      *
      * @return array<string, string>
      */
-    protected $casts = [
-        'status' => 'string', // We'll use string for now, but we can create an enum if needed.
-    ];
+    protected function casts(): array
+    {
+        return [
+            'status' => ComplaintStatus::class,
+            'type' => ComplaintType::class,
+            'refund_amount' => 'decimal:2',
+            'evidence_files' => 'array',
+            'resolved_at' => 'datetime',
+        ];
+    }
 
     /**
-     * The attributes that should be mutated to dates.
-     *
-     * @return array<string, string>
+     * Get the user that submitted the complaint (customer or pharmacy).
      */
-    protected $dates = [
-        'deleted_at',
-    ];
-
-    /**
-     * Get the user that owns the complaint.
-     */
-    public function user()
+    public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
     /**
-     * Get the order associated with the complaint.
+     * Get the disputed order associated with the complaint.
      */
-    public function order()
+    public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
     }
 
     /**
-     * Get the complaint type label for display.
+     * Get the support staff member who resolved the complaint.
      */
-    public function typeLabel(): Attribute
+    public function resolver(): BelongsTo
     {
-        return Attribute::make(
-            get: fn (mixed $value) => match ($value) {
-                'wrong_medication' => __('Wrong Medication'),
-                'damaged_package' => __('Damaged Package'),
-                'wrong_quantity' => __('Wrong Quantity'),
-                'expired_medication' => __('Expired Medication'),
-                'payment_issue' => __('Payment Issue'),
-                'insurance_issue' => __('Insurance Issue'),
-                'not_delivered' => __('Not Delivered'),
-                'other' => __('Other'),
-                default => $value,
-            },
-        );
+        return $this->belongsTo(User::class, 'resolved_by');
     }
 }

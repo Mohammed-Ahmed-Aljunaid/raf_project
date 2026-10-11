@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use App\Enums\PharmacyStatus;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -35,9 +37,18 @@ return new class extends Migration
 
             // شبكات التأمين وحالة الحساب
             $table->text('insurance_networks')->nullable();
-            $table->string('status')
+            $table->string('status', 50)
                 ->default(PharmacyStatus::UnderReview->value)
                 ->index();
+
+            // ساعات العمل وقبول الطلبات
+            $table->json('working_hours')->nullable()->comment('Working hours in JSON format');
+            $table->boolean('order_acceptance')->default(true)->comment('Whether the pharmacy is currently accepting orders');
+
+            // الملاحظات الإدارية وسبب الرفض والاعتماد
+            $table->text('rejection_reason')->nullable();
+            $table->text('admin_notes')->nullable();
+            $table->timestamp('approved_at')->nullable();
 
             // حقول التحقق من رقم الهاتف (OTP)
             $table->string('otp_code_hash')->nullable();

@@ -45,6 +45,11 @@ return Application::configure(basePath: dirname(__DIR__))
                     status: 404
                 ),
 
+                $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface => ApiResponse::error(
+                    message: $e->getMessage() ?: 'غير مصرح لك بالوصول',
+                    status: $e->getStatusCode()
+                ),
+
                 default => ApiResponse::error(
                     message: config('app.debug') ? $e->getMessage() : 'حدث خطأ غير متوقع',
                     status: 500

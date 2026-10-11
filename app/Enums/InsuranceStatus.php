@@ -17,10 +17,10 @@ enum InsuranceStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Pending => __('Pending'),
-            self::Active => __('Active'),
-            self::Expired => __('Expired'),
-            self::Cancelled => __('Cancelled'),
+            self::Pending => 'قيد الانتظار',
+            self::Active => 'ساري المفعول',
+            self::Expired => 'منتهي الصلاحية',
+            self::Cancelled => 'ملغى',
         };
     }
 

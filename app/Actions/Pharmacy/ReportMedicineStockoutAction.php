@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\OrderAudit;
 use App\Models\OrderItem;
 use App\Models\Pharmacy;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -24,7 +25,7 @@ class ReportMedicineStockoutAction
      *
      * @return array<string, mixed>
      */
-    public function execute(Pharmacy $pharmacy, int $orderId, int $orderItemId, string $reason): array
+    public function execute(Authenticatable|Pharmacy $pharmacy, int $orderId, int $orderItemId, string $reason): array
     {
         return DB::transaction(function () use ($pharmacy, $orderId, $orderItemId, $reason) {
             $order = Order::findOrFail($orderId);
@@ -59,8 +60,7 @@ class ReportMedicineStockoutAction
                 'order_id' => $order->id,
                 'action' => 'medicine_stockout_reported',
                 'description' => "أبلغت الصيدلية ({$pharmacy->name}) عن نفاد الدواء ({$orderItem->medicine_name}): {$reason}",
-                'created_by' => null,
-                'metadata' => [
+                'changes' => [
                     'pharmacy_id' => $pharmacy->id,
                     'order_item_id' => $orderItem->id,
                     'reason' => $reason,

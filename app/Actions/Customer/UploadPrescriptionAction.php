@@ -24,15 +24,16 @@ class UploadPrescriptionAction
      */
     public function execute(array $data, ?User $user = null): Prescription
     {
-        // Ensure we have an authenticated user
+        // 1. استخراج المستخدم المعتمد
         $user = $user ?? Auth::user();
         if (! $user) {
             throw ValidationException::withMessages([
-                'user' => ['غير مصرح به.'],
+                'user' => ['المستخدم غير مصرح به.'],
             ]);
         }
 
         return DB::transaction(function () use ($user, $data) {
+            // 2. تخزين ملف الصورة الفعلي إن وُجد
             $imagePath = null;
             if (! empty($data['image']) && $data['image'] instanceof UploadedFile) {
                 $imagePath = $data['image']->store('prescriptions', 'public');
@@ -40,21 +41,23 @@ class UploadPrescriptionAction
                 $imagePath = $data['image_path'];
             }
 
-            $estimatedCount = isset($data['estimated_medicine_count']) ? (int) $data['estimated_medicine_count'] : null;
-            $isNotSure = ! empty($data['customer_count_not_sure']);
+            // 3. توحيد قراءة العدد المتوقع للأدوية وحالة "لست متأكداً" (وفق البند ٨ من الوثيقة)
+            $estimatedCount = isset($data['estimated_medicine_count'])
+                ? (int) $data['estimated_medicine_count']
+                : (isset($data['expected_medicines_count']) ? (int) $data['expected_medicines_count'] : null);
 
-            // Determine the expected medicines JSON if provided
+            $isNotSure = ! empty($data['customer_count_not_sure']) || ! empty($data['is_not_sure']);
+
             $expectedMedicines = null;
-            if ($estimatedCount !== null) {
+            if ($estimatedCount !== null || $isNotSure) {
                 $expectedMedicines = [
                     'count' => $estimatedCount,
                     'is_not_sure' => $isNotSure,
                 ];
             }
 
-            // Create the prescription record
-            return Prescription::create([
-                'user_id' => $user->id,
+            // 4. إنشاء سجل الوصفة عبر علاقة المستخدم مباشرة
+            return $user->prescriptions()->create([
                 'image_path' => $imagePath,
                 'estimated_medicine_count' => $estimatedCount,
                 'customer_count_not_sure' => $isNotSure,
@@ -63,7 +66,7 @@ class UploadPrescriptionAction
                 'notes' => $data['notes'] ?? null,
                 'status' => PrescriptionStatus::Uploaded->value,
                 'expected_medicines' => $expectedMedicines,
-                'detected_medicines' => null, // Will be filled after processing
+                'detected_medicines' => null,
                 'analyzed_at' => null,
                 'reviewed_at' => null,
                 'confirmed_at' => null,

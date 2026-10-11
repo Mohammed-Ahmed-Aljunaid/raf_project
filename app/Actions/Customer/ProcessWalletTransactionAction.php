@@ -7,6 +7,7 @@ namespace App\Actions\Customer;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Process a wallet transaction (deposit, withdrawal, payment, refund).
@@ -19,7 +20,7 @@ class ProcessWalletTransactionAction
     public function execute(Wallet $wallet, array $data): WalletTransaction
     {
         $type = $data['type'];
-        $amount = $data['amount'];
+        $amount = (float) $data['amount'];
         $description = $data['description'] ?? null;
 
         // Calculate the new balance
@@ -28,12 +29,14 @@ class ProcessWalletTransactionAction
             'withdrawal' => $wallet->balance - $amount,
             'payment' => $wallet->balance - $amount,
             'refund' => $wallet->balance + $amount,
-            default => throw new \InvalidArgumentException("Invalid transaction type: {$type}"),
+            default => throw new \InvalidArgumentException("نوع المعاملة غير صالح: {$type}"),
         };
 
         // Ensure the balance does not go negative for withdrawal/payment
         if (in_array($type, ['withdrawal', 'payment']) && $newBalance < 0) {
-            throw new \DomainException('Insufficient balance.');
+            throw ValidationException::withMessages([
+                'amount' => ['الرصيد في المحفظة غير كافٍ لإتمام العملية.'],
+            ]);
         }
 
         // Use a transaction to update the wallet and create the transaction record atomically.

@@ -46,7 +46,6 @@ class AuthController extends Controller
 
         $data = [
             'user' => new UserResource($result['user']),
-            'customer' => new UserResource($result['user']),
             'otp_expires_at' => $result['user']->otp_expires_at?->toIso8601String(),
         ];
 
@@ -80,7 +79,6 @@ class AuthController extends Controller
         return ApiResponse::success(
             [
                 'user' => new UserResource($user->fresh()),
-                'customer' => new UserResource($user->fresh()),
             ],
             'تم التحقق من رقم الهاتف بنجاح. يمكنك الآن تسجيل الدخول.'
         );

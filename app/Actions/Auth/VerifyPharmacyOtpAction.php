@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace App\Actions\Auth;
 
 use App\Models\Pharmacy;
+use App\Services\OtpService;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -14,6 +15,10 @@ use Illuminate\Validation\ValidationException;
  */
 class VerifyPharmacyOtpAction
 {
+    public function __construct(
+        private readonly OtpService $otpService
+    ) {}
+
     /**
      * Handle the request.
      *
@@ -23,56 +28,44 @@ class VerifyPharmacyOtpAction
      */
     public function execute(string $phone, string $otp): array
     {
-        // Get the hashed OTP from cache (for new pharmacy) or from database (for existing)
-        $hashedOtpFromCache = Cache::get("pharmacy_otp_{$phone}");
+        $pharmacy = Pharmacy::query()->where('phone', $phone)->first();
 
-        // Find pharmacy by phone number
-        $pharmacy = Pharmacy::where('phone', $phone)->first();
-
-        $hashedOtpFromDb = $pharmacy?->otp_code_hash;
-
-        // Determine which OTP to use: cache for new pharmacy (not yet in db), database for existing
-        $hashedOtp = $hashedOtpFromCache ?? $hashedOtpFromDb;
-
-        if (! $hashedOtp) {
-            throw ValidationException::withMessages([
-                'otp' => ['OTP has expired or was not sent.'],
-            ]);
-        }
-
-        // Check if the provided OTP matches the hashed OTP
-        if (! Hash::check($otp, $hashedOtp)) {
-            throw ValidationException::withMessages([
-                'otp' => ['Invalid OTP.'],
-            ]);
-        }
-
-        // OTP is valid, now we can proceed
         if ($pharmacy) {
-            // Existing pharmacy: clear the OTP hash and expiry (or set to null) after successful verification?
-            // We'll clear the OTP fields to prevent reuse.
+            $expiresAt = $pharmacy->otp_expires_at ? Carbon::parse($pharmacy->otp_expires_at) : null;
+
+            if (! $this->otpService->isValid($otp, $pharmacy->otp_code_hash, $expiresAt)) {
+                throw ValidationException::withMessages([
+                    'otp' => ['رمز التحقق غير صحيح أو منتهي الصلاحية.'],
+                ]);
+            }
+
             $pharmacy->update([
                 'phone_verified_at' => now(),
                 'otp_code_hash' => null,
                 'otp_expires_at' => null,
             ]);
 
-            // Return the pharmacy and a success message
             return [
                 'pharmacy' => $pharmacy,
-                'message' => 'Phone verified successfully',
+                'message' => 'تم التحقق من رقم الهاتف بنجاح.',
                 'is_new' => false,
             ];
-        } else {
-            // New pharmacy: we don't have a pharmacy record yet, so we return that the phone is verified
-            // and the user can proceed to register.
-            // Clear the OTP from cache after verification to prevent reuse.
-            Cache::forget("pharmacy_otp_{$phone}");
-
-            return [
-                'message' => 'Phone verified successfully',
-                'is_new' => true,
-            ];
         }
+
+        // Check cache for new unregistered pharmacy
+        $cachedHash = Cache::get("pharmacy_otp_{$phone}");
+
+        if (! $cachedHash || ! $this->otpService->matches($otp, $cachedHash)) {
+            throw ValidationException::withMessages([
+                'otp' => ['رمز التحقق غير صحيح أو انتهت صلاحيته.'],
+            ]);
+        }
+
+        Cache::forget("pharmacy_otp_{$phone}");
+
+        return [
+            'message' => 'تم التحقق من رقم الهاتف بنجاح ويمكن متابعة التسجيل.',
+            'is_new' => true,
+        ];
     }
 }

@@ -28,10 +28,19 @@ class ConfirmDeliveryToCustomerAction
     public function execute(DeliveryTask $task, string $customerOtp): Order
     {
         $order = $task->order;
+        if (! $order) {
+            throw ValidationException::withMessages([
+                'otp' => ['لا يوجد طلب مرتبط بهذه المهمة.'],
+            ]);
+        }
+
+        if ($task->status === DeliveryTaskStatus::Delivered || $order->status === OrderStatus::Delivered) {
+            return $order->fresh(['orderItems', 'deliveryTask']);
+        }
 
         // Verify OTP against order or task record
         $expectedOtp = $order->delivery_otp ?? $task->otp;
-        if (! $expectedOtp || $customerOtp !== (string) $expectedOtp) {
+        if (! $expectedOtp || (string) $customerOtp !== (string) $expectedOtp) {
             throw ValidationException::withMessages([
                 'otp' => ['رمز التحقق (OTP) للتسليم غير صحيح.'],
             ]);
@@ -57,6 +66,25 @@ class ConfirmDeliveryToCustomerAction
             OrderItem::where('order_id', $order->id)
                 ->where('item_status', 'picked_up')
                 ->update(['item_status' => 'delivered']);
+
+            // Free up delivery employee availability for next tasks
+            if ($task->deliveryEmployee) {
+                $task->deliveryEmployee->update([
+                    'is_available' => true,
+                ]);
+            }
+
+            // Create Order Audit
+            \App\Models\OrderAudit::create([
+                'order_id' => $order->id,
+                'action' => 'order_delivered_to_customer',
+                'description' => 'تم تسليم الطلب للعميل بنجاح بعد التحقق من رمز التسليم (OTP).',
+                'metadata' => [
+                    'task_id' => $task->id,
+                    'delivery_employee_id' => $task->delivery_employee_id,
+                    'delivered_at' => $now->toIso8601String(),
+                ],
+            ]);
 
             return $order->fresh(['orderItems', 'deliveryTask']);
         });

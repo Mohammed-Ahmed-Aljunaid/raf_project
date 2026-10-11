@@ -7,8 +7,7 @@ namespace App\Http\Controllers\Api\V1\Customer;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\ProfileRequest;
 use App\Http\Resources\UserResource;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Http\Request;
 
 /**
  * Customer Profile Controller.
@@ -18,24 +17,22 @@ class CustomerProfileController extends Controller
     /**
      * Display the authenticated user's profile.
      */
-    public function show()
+    public function show(Request $request): UserResource
     {
-        $user = Auth::user();
-
-        return new UserResource($user);
+        return new UserResource($request->user());
     }
 
     /**
      * Update the authenticated user's profile.
      */
-    public function update(ProfileRequest $request)
+    public function update(ProfileRequest $request): UserResource
     {
-        $user = Auth::user();
+        $user = $request->user();
         $data = $request->validated();
 
-        // Hash password if provided
-        if (isset($data['password'])) {
-            $data['password'] = Hash::make($data['password']);
+        // If password is not provided or empty, do not overwrite existing password
+        if (empty($data['password'])) {
+            unset($data['password']);
         }
 
         $user->update($data);

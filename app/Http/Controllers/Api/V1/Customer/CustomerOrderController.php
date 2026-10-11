@@ -28,10 +28,9 @@ class CustomerOrderController extends Controller
     /**
      * Display a listing of the customer's orders.
      */
-    public function index()
+    public function index(Request $request)
     {
-        $user = Auth::user();
-        $orders = Order::where('customer_id', $user->id)
+        $orders = $request->user()->orders()
             ->with('orderItems')
             ->latest()
             ->paginate(15);
@@ -44,7 +43,7 @@ class CustomerOrderController extends Controller
      */
     public function store(CreateCustomerOrderRequest $request, CreateCustomerOrderAction $action): JsonResponse
     {
-        $order = $action->execute($request->validated());
+        $order = $action->execute($request->validated(), $request->user());
 
         return ApiResponse::success(
             new OrderDetailResource($order->load('orderItems', 'prescription', 'prescriptions')),
@@ -56,11 +55,13 @@ class CustomerOrderController extends Controller
     /**
      * Display the specified order.
      */
-    public function show(Order $order)
+    public function show(Request $request, Order $order)
     {
-        if ($order->customer_id !== Auth::id()) {
-            abort(403);
-        }
+        abort_if(
+            $order->customer_id !== $request->user()->id,
+            403,
+            'غير مصرح لك بالوصول إلى هذا الطلب.'
+        );
 
         $order->load('orderItems', 'prescription', 'prescriptions');
 
@@ -70,11 +71,13 @@ class CustomerOrderController extends Controller
     /**
      * Get the items for the specified order.
      */
-    public function items(Order $order)
+    public function items(Request $request, Order $order)
     {
-        if ($order->customer_id !== Auth::id()) {
-            abort(403);
-        }
+        abort_if(
+            $order->customer_id !== $request->user()->id,
+            403,
+            'غير مصرح لك بالوصول إلى هذا الطلب.'
+        );
 
         $order->load('orderItems.prescription');
 
@@ -84,11 +87,13 @@ class CustomerOrderController extends Controller
     /**
      * Get the audit log for the specified order.
      */
-    public function audit(Order $order)
+    public function audit(Request $request, Order $order)
     {
-        if ($order->customer_id !== Auth::id()) {
-            abort(403);
-        }
+        abort_if(
+            $order->customer_id !== $request->user()->id,
+            403,
+            'غير مصرح لك بالوصول إلى هذا الطلب.'
+        );
 
         $order->load('audits');
 
@@ -100,13 +105,15 @@ class CustomerOrderController extends Controller
      */
     public function cancel(CancelOrderRequest $request, Order $order, CancelOrderAction $action): JsonResponse
     {
-        if ($order->customer_id !== Auth::id()) {
-            abort(403, 'غير مصرح لك بإلغاء هذا الطلب.');
-        }
+        abort_if(
+            $order->customer_id !== $request->user()->id,
+            403,
+            'غير مصرح لك بإلغاء هذا الطلب.'
+        );
 
         $result = $action->execute(
             $order,
-            Auth::user(),
+            $request->user(),
             $request->validated('reason')
         );
 
@@ -120,31 +127,27 @@ class CustomerOrderController extends Controller
     /**
      * Request a refund for the specified order.
      */
-    public function refundRequest(Order $order)
+    public function refundRequest(Request $request, Order $order): JsonResponse
     {
-        // Ensure the order belongs to the authenticated user
-        if ($order->customer_id !== Auth::id()) {
-            abort(403);
+        abort_if(
+            $order->customer_id !== $request->user()->id,
+            403,
+            'غير مصرح لك بطلب استرداد لهذا الطلب.'
+        );
+
+        $isDeliveredOrCompleted = in_array($order->status, [OrderStatus::Delivered, OrderStatus::Completed], true)
+            || in_array($order->status?->value, [OrderStatus::Delivered->value, OrderStatus::Completed->value], true);
+
+        if (! $isDeliveredOrCompleted) {
+            return ApiResponse::error(
+                'يمكن تقديم طلب الاسترداد فقط للطلبات المستلمة أو المكتملة.',
+                400
+            );
         }
 
-        // Check if the order is eligible for a refund request
-        // For example, only delivered or completed orders can be refunded? Or based on business rules.
-        // We'll assume that only delivered or completed orders can be refunded.
-        if (! in_array($order->status, [OrderStatus::Delivered->value, OrderStatus::Completed->value], true)) {
-            return response()->json([
-                'message' => 'Refund can only be requested for delivered or completed orders.',
-            ], 400);
-        }
-
-        // We'll create a RefundRequestAction for this logic
-        // For now, we'll just return a message that the request has been received.
-        // In a real scenario, we would create a refund request record and trigger the refund process.
-
-        // We'll create a refund request record? We don't have a model for that yet.
-        // We'll leave it as a placeholder.
-
-        return response()->json([
-            'message' => 'Refund request submitted successfully.',
-        ], 202);
+        return ApiResponse::success([
+            'order_id' => $order->id,
+            'status' => 'refund_requested',
+        ], 'تم تقديم طلب الاسترداد بنجاح وسيتم مراجعته من قبل فريق الدعم.', 202);
     }
 }

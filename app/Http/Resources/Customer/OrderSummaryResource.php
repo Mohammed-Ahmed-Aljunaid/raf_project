@@ -21,15 +21,15 @@ class OrderSummaryResource extends JsonResource
      * @param  Request  $request
      * @return array<string, mixed>
      */
-    public function toArray($request)
+    public function toArray(Request $request): array
     {
         return [
             'id' => $this->id,
             'order_number' => $this->order_number,
             'status' => $this->status,
-            'status_label' => $this->status->label(),
+            'status_label' => $this->status?->label() ?? (string) $this->status,
             'payment_status' => $this->payment_status,
-            'payment_status_label' => $this->payment_status->label(),
+            'payment_status_label' => $this->payment_status?->label() ?? (string) $this->payment_status,
             'total_amount' => $this->total_amount,
             'created_at' => $this->created_at,
             // We might want to show the address label for quick reference

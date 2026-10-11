@@ -52,6 +52,22 @@ final class OtpService
     }
 
     /**
+     * Verify both validity and expiration of OTP in one call.
+     */
+    public function isValid(string $otp, ?string $hash, ?Carbon $expiresAt): bool
+    {
+        return ! $this->isExpired($expiresAt) && $this->matches($otp, $hash);
+    }
+
+    /**
+     * Get OTP time-to-live in minutes.
+     */
+    public function getTtlMinutes(): int
+    {
+        return self::OTP_TTL_MINUTES;
+    }
+
+    /**
      * Generate cryptographically secure random digits.
      * Why random_int()? It's resistant to prediction.
      */

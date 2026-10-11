@@ -22,7 +22,7 @@ class SendOtpJob implements ShouldQueue
     /**
      * The user ID.
      */
-    protected $userId;
+    protected int $userId;
 
     /**
      * The plain OTP to send.

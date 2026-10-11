@@ -9,7 +9,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\CreateCustomerAddressRequest;
 use App\Http\Resources\Customer\AddressResource;
 use App\Models\CustomerAddress;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 /**
  * Customer Address Controller.
@@ -19,20 +21,19 @@ class CustomerAddressController extends Controller
     /**
      * Display a listing of the customer's addresses.
      */
-    public function index()
+    public function index(Request $request): AnonymousResourceCollection
     {
-        $user = Auth::user();
-        $addresses = CustomerAddress::where('user_id', $user->id)->get();
-
-        return AddressResource::collection($addresses);
+        return AddressResource::collection(
+            $request->user()->customerAddresses()->latest()->get()
+        );
     }
 
     /**
      * Store a newly created address.
      */
-    public function store(CreateCustomerAddressRequest $request, CreateCustomerAddressAction $action)
+    public function store(CreateCustomerAddressRequest $request, CreateCustomerAddressAction $action): AddressResource
     {
-        $address = $action->execute($request->validated());
+        $address = $action->execute($request->validated(), $request->user());
 
         return new AddressResource($address);
     }
@@ -40,25 +41,27 @@ class CustomerAddressController extends Controller
     /**
      * Display the specified address.
      */
-    public function show(CustomerAddress $address)
+    public function show(Request $request, CustomerAddress $address): AddressResource
     {
-        // Ensure the address belongs to the authenticated user
-        if ($address->user_id !== Auth::id()) {
-            abort(403);
-        }
+        abort_if($address->user_id !== $request->user()->id, 403);
 
         return new AddressResource($address);
     }
 
     /**
      * Update the specified address.
-     * We'll leave this for now or implement later.
      */
-    public function update(CreateCustomerAddressRequest $request, CustomerAddress $address)
+    public function update(CreateCustomerAddressRequest $request, CustomerAddress $address): AddressResource
     {
-        // We don't have an update action yet, so we'll do a simple update for now.
-        // In a real scenario, we would create an UpdateCustomerAddressAction.
-        $address->update($request->validated());
+        abort_if($address->user_id !== $request->user()->id, 403);
+
+        $data = $request->validated();
+
+        if (! empty($data['is_default'])) {
+            $request->user()->customerAddresses()->where('id', '!=', $address->id)->update(['is_default' => false]);
+        }
+
+        $address->update($data);
 
         return new AddressResource($address);
     }
@@ -66,13 +69,9 @@ class CustomerAddressController extends Controller
     /**
      * Remove the specified address.
      */
-    public function destroy(CustomerAddress $address)
+    public function destroy(Request $request, CustomerAddress $address): JsonResponse
     {
-        // We don't have a delete action yet, so we'll do a simple delete for now.
-        // In a real scenario, we would create a DeleteCustomerAddressAction.
-        if ($address->user_id !== Auth::id()) {
-            abort(403);
-        }
+        abort_if($address->user_id !== $request->user()->id, 403);
 
         $address->delete();
 
@@ -82,19 +81,11 @@ class CustomerAddressController extends Controller
     /**
      * Set the specified address as default.
      */
-    public function setDefault(CustomerAddress $address)
+    public function setDefault(Request $request, CustomerAddress $address): AddressResource
     {
-        // Ensure the address belongs to the authenticated user
-        if ($address->user_id !== Auth::id()) {
-            abort(403);
-        }
+        abort_if($address->user_id !== $request->user()->id, 403);
 
-        // Unset any existing default address for this user
-        CustomerAddress::where('user_id', $address->user_id)
-            ->where('is_default', true)
-            ->update(['is_default' => false]);
-
-        // Set this address as default
+        $request->user()->customerAddresses()->update(['is_default' => false]);
         $address->update(['is_default' => true]);
 
         return new AddressResource($address);

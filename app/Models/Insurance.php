@@ -45,14 +45,6 @@ class Insurance extends Model
         'status' => InsuranceStatus::class,
     ];
 
-    /**
-     * The attributes that should be mutated to dates.
-     *
-     * @return array<int, string>
-     */
-    protected array $dates = [
-        'deleted_at',
-    ];
 
     /**
      * Get the user that owns the insurance.

@@ -7,6 +7,7 @@ namespace App\Http\Resources\Customer;
 use App\Models\Prescription;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * وصفة طبية للموارد.
@@ -21,15 +22,19 @@ class PrescriptionResource extends JsonResource
      * @param  Request  $request
      * @return array<string, mixed>
      */
-    public function toArray($request)
+    public function toArray(Request $request): array
     {
         return [
             'id' => $this->id,
+            'image_path' => $this->image_path,
+            'image_url' => $this->image_path ? Storage::disk('public')->url($this->image_path) : null,
+            'estimated_medicine_count' => $this->estimated_medicine_count,
+            'customer_count_not_sure' => (bool) $this->customer_count_not_sure,
             'patient_name' => $this->patient_name,
             'phone_number' => $this->phone_number,
             'notes' => $this->notes,
             'status' => $this->status,
-            'status_label' => $this->status->label(),
+            'status_label' => $this->status?->label() ?? (string) $this->status,
             'expected_medicines' => $this->expected_medicines,
             'detected_medicines' => $this->detected_medicines,
             'analyzed_at' => $this->analyzed_at,

@@ -21,7 +21,7 @@ class AddressResource extends JsonResource
      * @param  Request  $request
      * @return array<string, mixed>
      */
-    public function toArray($request)
+    public function toArray(Request $request): array
     {
         return [
             'id' => $this->id,
@@ -33,7 +33,7 @@ class AddressResource extends JsonResource
             'notes' => $this->notes,
             'latitude' => $this->latitude,
             'longitude' => $this->longitude,
-            'is_default' => $this->is_default,
+            'is_default' => (bool) $this->is_default,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

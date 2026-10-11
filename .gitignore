@@ -29,3 +29,6 @@ Thumbs.db
 /layout_text.txt
 
 .git_backup/
+/tests/
+*.md
+!README.md

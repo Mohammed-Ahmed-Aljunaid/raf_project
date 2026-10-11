@@ -4,16 +4,21 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use App\Enums\UserStatus;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Panel;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
-class User extends Authenticatable
+class User extends Authenticatable implements FilamentUser
 {
     use HasApiTokens;
+    use HasFactory;
     use HasRoles;
     use Notifiable;
 
@@ -67,6 +72,26 @@ class User extends Authenticatable
     }
 
     /**
+     * Check if user is a platform staff member (admin, operations, dispatcher, support, approver).
+     */
+    public function isStaff(): bool
+    {
+        return $this->roles->contains(function ($role) {
+            $userRole = UserRole::tryFrom($role->name);
+
+            return $userRole !== null && $userRole->isStaff();
+        });
+    }
+
+    /**
+     * Determine if the user can access the Filament admin panel.
+     */
+    public function canAccessPanel(Panel $panel): bool
+    {
+        return $this->isStaff() && $this->status === UserStatus::Active;
+    }
+
+    /**
      * Get the orders placed by this user (customer).
      */
     public function orders(): HasMany
@@ -99,10 +124,34 @@ class User extends Authenticatable
     }
 
     /**
+     * Alias for customer addresses.
+     */
+    public function addresses(): HasMany
+    {
+        return $this->customerAddresses();
+    }
+
+    /**
+     * Get the linked wallets for this customer.
+     */
+    public function wallets(): HasMany
+    {
+        return $this->hasMany(Wallet::class, 'user_id');
+    }
+
+    /**
      * Get the prescriptions uploaded by this customer.
      */
     public function prescriptions(): HasMany
     {
         return $this->hasMany(Prescription::class, 'user_id');
+    }
+
+    /**
+     * Get the delivery employee profile associated with this user.
+     */
+    public function deliveryEmployee(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(DeliveryEmployee::class);
     }
 }

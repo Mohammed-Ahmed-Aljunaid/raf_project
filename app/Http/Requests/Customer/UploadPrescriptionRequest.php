@@ -33,9 +33,11 @@ class UploadPrescriptionRequest extends FormRequest
             'patient_name' => ['nullable', 'string', 'max:255'],
             'phone_number' => ['nullable', 'string', 'max:20'],
             'notes' => ['nullable', 'string'],
-            // For the smart assistant expected count
+            // Support both aliases for expected medicine count
             'expected_medicines_count' => ['nullable', 'integer', 'min:1'],
+            'estimated_medicine_count' => ['nullable', 'integer', 'min:1'],
             'is_not_sure' => ['sometimes', 'boolean'],
+            'customer_count_not_sure' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -51,12 +53,22 @@ class UploadPrescriptionRequest extends FormRequest
             ]);
         }
 
-        // Cast integer fields
-        if ($this->has('expected_medicines_count')) {
+        if ($this->has('customer_count_not_sure')) {
             $this->merge([
-                'expected_medicines_count' => $this->input('expected_medicines_count') === null
-                    ? null
-                    : (int) $this->input('expected_medicines_count'),
+                'customer_count_not_sure' => filter_var($this->input('customer_count_not_sure'), FILTER_VALIDATE_BOOLEAN),
+            ]);
+        }
+
+        // Cast integer fields
+        if ($this->has('expected_medicines_count') && $this->input('expected_medicines_count') !== null) {
+            $this->merge([
+                'expected_medicines_count' => (int) $this->input('expected_medicines_count'),
+            ]);
+        }
+
+        if ($this->has('estimated_medicine_count') && $this->input('estimated_medicine_count') !== null) {
+            $this->merge([
+                'estimated_medicine_count' => (int) $this->input('estimated_medicine_count'),
             ]);
         }
     }

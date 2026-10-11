@@ -45,11 +45,14 @@ class CompletePharmacyPickupAction
 
             $task = $pickup->deliveryTask;
             $order = $task->order;
+            $pharmacyName = $pickup->pharmacy?->pharmacy_name ?? $pickup->pharmacy?->name ?? 'الصيدلية';
 
             // Transition items for this specific pharmacy to picked_up custody
-            OrderItem::where('order_id', $order->id)
-                ->where('pharmacy_id', $pickup->pharmacy_id)
-                ->update(['item_status' => 'picked_up']);
+            if ($order) {
+                OrderItem::where('order_id', $order->id)
+                    ->where('pharmacy_id', $pickup->pharmacy_id)
+                    ->update(['item_status' => 'picked_up']);
+            }
 
             // Check if all pickup stops for this delivery task are now completed
             $pendingStops = DeliveryTaskPickup::where('delivery_task_id', $task->id)
@@ -64,19 +67,45 @@ class CompletePharmacyPickupAction
                     'out_for_delivery_at' => now(),
                 ]);
 
-                $order->update([
-                    'status' => OrderStatus::OutForDelivery,
-                    'picked_up_at' => now(),
-                ]);
+                if ($order) {
+                    $order->update([
+                        'status' => OrderStatus::OutForDelivery,
+                        'picked_up_at' => now(),
+                    ]);
+
+                    \App\Models\OrderAudit::create([
+                        'order_id' => $order->id,
+                        'action' => 'driver_out_for_delivery',
+                        'description' => 'اكتملت جميع محطات الاستلام وانطلق السائق لتسليم الطلب للعميل.',
+                        'metadata' => [
+                            'task_id' => $task->id,
+                            'delivery_employee_id' => $task->delivery_employee_id,
+                        ],
+                    ]);
+                }
             } else {
                 // Still more stops to visit
                 $task->update([
                     'status' => DeliveryTaskStatus::PickupConfirmed,
                     'pickup_started_at' => $task->pickup_started_at ?? now(),
                 ]);
+
+                if ($order) {
+                    \App\Models\OrderAudit::create([
+                        'order_id' => $order->id,
+                        'action' => 'driver_pickup_completed_stop',
+                        'description' => "تم استلام الأدوية من محطة ({$pharmacyName}) وبانتظار استكمال باقي المحطات.",
+                        'metadata' => [
+                            'task_id' => $task->id,
+                            'pickup_id' => $pickup->id,
+                            'pharmacy_id' => $pickup->pharmacy_id,
+                            'remaining_stops' => $pendingStops,
+                        ],
+                    ]);
+                }
             }
 
-            return $pickup->fresh();
+            return $pickup->fresh(['pharmacy', 'deliveryTask']);
         });
     }
 }

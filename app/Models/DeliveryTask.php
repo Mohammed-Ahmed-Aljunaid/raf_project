@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Models;
 
 use App\Enums\DeliveryTaskStatus;
@@ -82,18 +84,34 @@ class DeliveryTask extends Model
     public function displayStatus(): Attribute
     {
         return Attribute::make(
-            get: fn () => $this->status->value,
+            get: fn () => $this->status?->label() ?? $this->status?->value ?? '',
         );
     }
 
     /**
-     * Check if the task is currently active (not completed).
+     * Check if the task is currently active (not completed or cancelled/failed).
      */
     public function isActive(): Attribute
     {
         return Attribute::make(
-            get: fn () => ! in_array($this->status, [DeliveryTaskStatus::Delivered]),
+            get: fn () => ! in_array($this->status, [
+                DeliveryTaskStatus::Delivered,
+                DeliveryTaskStatus::Cancelled,
+                DeliveryTaskStatus::Failed,
+            ], true),
         );
+    }
+
+    /**
+     * Scope a query to only include active delivery tasks.
+     */
+    public function scopeActive($query)
+    {
+        return $query->whereNotIn('status', [
+            DeliveryTaskStatus::Delivered,
+            DeliveryTaskStatus::Cancelled,
+            DeliveryTaskStatus::Failed,
+        ]);
     }
 
     /**

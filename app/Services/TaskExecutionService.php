@@ -24,7 +24,7 @@ class TaskExecutionService
             // Check if order exists and is in correct state for assignment
             $order = Order::findOrFail($orderId);
             if ($order->status !== OrderStatus::Confirmed && $order->status !== OrderStatus::Processing) {
-                throw new \InvalidArgumentException('Order must be confirmed before delivery assignment');
+                throw new \InvalidArgumentException('Order must be confirmed or processing before delivery assignment');
             }
 
             // Check if delivery employee exists and is available
@@ -33,17 +33,24 @@ class TaskExecutionService
                 throw new \InvalidArgumentException('Delivery employee is not available for assignment');
             }
 
-            // Check if employee already has an active task
+            // Check if employee already has an active task (not delivered, cancelled, or failed)
             $activeTask = DeliveryTask::where('delivery_employee_id', $employee->id)
-                ->whereNull('delivered_at')
+                ->whereNotIn('status', [
+                    DeliveryTaskStatus::Delivered,
+                    DeliveryTaskStatus::Cancelled,
+                    DeliveryTaskStatus::Failed,
+                ])
                 ->first();
 
             if ($activeTask) {
                 throw new \InvalidArgumentException('Delivery employee already has an active task');
             }
 
-            // Generate OTP for delivery confirmation
-            $otp = (string) mt_rand(100000, 999999); // 6-digit OTP
+            // Generate OTP for delivery confirmation (Spec Section 13, Point 57)
+            $otp = (string) random_int(100000, 999999);
+
+            // Customer delivery location snapshot
+            $deliveryLocation = $order->delivery_address_snapshot ?? null;
 
             // Create delivery task
             $deliveryTask = DeliveryTask::create([
@@ -51,12 +58,30 @@ class TaskExecutionService
                 'delivery_employee_id' => $deliveryEmployeeId,
                 'status' => DeliveryTaskStatus::Assigned,
                 'otp' => $otp,
+                'delivery_location' => $deliveryLocation,
             ]);
+
+            // Update employee availability
+            $employee->update(['is_available' => false]);
 
             // Update order status
             $order->status = OrderStatus::Processing;
             $order->delivery_otp = $otp;
             $order->save();
+
+            // Initialize task medicines and pickup stops
+            $this->initializeTaskMedicines($deliveryTask->id);
+
+            // Audit assignment
+            \App\Models\OrderAudit::create([
+                'order_id' => $order->id,
+                'action' => 'delivery_task_assigned',
+                'description' => "تم إسناد مهمة التوصيل للسائق: {$employee->name}",
+                'changes' => [
+                    'task_id' => $deliveryTask->id,
+                    'delivery_employee_id' => $employee->id,
+                ],
+            ]);
 
             return $deliveryTask;
         });
@@ -71,22 +96,15 @@ class TaskExecutionService
             $deliveryTask = DeliveryTask::findOrFail($deliveryTaskId);
 
             // Validate task status
-            if ($deliveryTask->status !== 'assigned') {
+            if ($deliveryTask->status !== DeliveryTaskStatus::Assigned) {
                 throw new \InvalidArgumentException('Task must be in assigned status to confirm pickup');
             }
 
-            // In a full implementation, we would:
-            // 1. Create delivery_task_medicines records from order_items
-            // 2. Update quantities_expected based on order
-            // For now, we'll just update the task status
-
             // Update task status and pickup completion time
             $deliveryTask->update([
-                'status' => 'pickup_confirmed',
+                'status' => DeliveryTaskStatus::PickupConfirmed,
                 'pickup_completed_at' => now(),
             ]);
-
-            // TODO: Send notifications to customer and pharmacy
 
             return $deliveryTask;
         });
@@ -101,15 +119,22 @@ class TaskExecutionService
             $deliveryTask = DeliveryTask::findOrFail($deliveryTaskId);
 
             // Validate task status
-            if ($deliveryTask->status !== 'pickup_confirmed') {
+            if ($deliveryTask->status !== DeliveryTaskStatus::PickupConfirmed) {
                 throw new \InvalidArgumentException('Task must be pickup confirmed to dispatch');
             }
 
             // Update task status
             $deliveryTask->update([
-                'status' => 'out_for_delivery',
+                'status' => DeliveryTaskStatus::OutForDelivery,
                 'out_for_delivery_at' => now(),
             ]);
+
+            $order = $deliveryTask->order;
+            if ($order) {
+                $order->update([
+                    'status' => OrderStatus::OutForDelivery,
+                ]);
+            }
 
             return $deliveryTask;
         });
@@ -124,29 +149,40 @@ class TaskExecutionService
             $deliveryTask = DeliveryTask::findOrFail($deliveryTaskId);
 
             // Validate task status
-            if ($deliveryTask->status !== 'out_for_delivery') {
+            if ($deliveryTask->status !== DeliveryTaskStatus::OutForDelivery) {
                 throw new \InvalidArgumentException('Task must be out for delivery to confirm delivery');
             }
 
             // Validate OTP
-            if ($deliveryTask->otp !== $otp) {
+            if ((string) $deliveryTask->otp !== (string) $otp) {
                 throw new \InvalidArgumentException('Invalid OTP');
             }
 
+            $now = now();
+
             // Update task status and delivery time
             $deliveryTask->update([
-                'status' => 'delivered',
-                'delivered_at' => now(),
+                'status' => DeliveryTaskStatus::Delivered,
+                'delivered_at' => $now,
             ]);
 
             // Update order status
             $order = $deliveryTask->order;
-            $order->status = 'delivered';
-            $order->save();
+            if ($order) {
+                $order->update([
+                    'status' => OrderStatus::Delivered,
+                    'delivered_at' => $now,
+                    'completed_at' => $now,
+                ]);
 
-            // TODO: Send delivery confirmation notifications
-            // TODO: Update delivery employee availability
-            // TODO: Trigger any post-delivery processes
+                // Update items
+                $order->orderItems()->where('item_status', 'picked_up')->update(['item_status' => 'delivered']);
+            }
+
+            // Update delivery employee availability
+            if ($deliveryTask->deliveryEmployee) {
+                $deliveryTask->deliveryEmployee->update(['is_available' => true]);
+            }
 
             return $deliveryTask;
         });
@@ -160,6 +196,9 @@ class TaskExecutionService
     {
         $deliveryTask = DeliveryTask::findOrFail($deliveryTaskId);
         $order = $deliveryTask->order;
+        if (! $order) {
+            return;
+        }
 
         // Get order items
         $orderItems = $order->orderItems()->get();
@@ -176,17 +215,35 @@ class TaskExecutionService
 
         // 2. Create pickup stop records for each distinct pharmacy
         $pharmacyIds = $orderItems->pluck('pharmacy_id')->filter()->unique()->values();
+        if ($pharmacyIds->isEmpty() && $order->pharmacy_id) {
+            $pharmacyIds = collect([(int) $order->pharmacy_id]);
+        }
 
         $sequence = 1;
+        $pickupLocations = [];
         foreach ($pharmacyIds as $pharmacyId) {
-            DeliveryTaskPickup::firstOrCreate([
+            $pickup = DeliveryTaskPickup::firstOrCreate([
                 'delivery_task_id' => $deliveryTaskId,
                 'pharmacy_id' => $pharmacyId,
             ], [
                 'stop_sequence' => $sequence++,
                 'status' => 'pending',
-                'handover_verification_code' => (string) mt_rand(1000, 9999),
+                'handover_verification_code' => (string) random_int(1000, 9999),
             ]);
+
+            $pharmacy = $pickup->pharmacy;
+            if ($pharmacy) {
+                $pickupLocations[] = [
+                    'pharmacy_id' => $pharmacy->id,
+                    'pharmacy_name' => $pharmacy->pharmacy_name ?? $pharmacy->name,
+                    'latitude' => $pharmacy->latitude,
+                    'longitude' => $pharmacy->longitude,
+                ];
+            }
+        }
+
+        if (! empty($pickupLocations)) {
+            $deliveryTask->update(['pickup_locations' => $pickupLocations]);
         }
     }
 
