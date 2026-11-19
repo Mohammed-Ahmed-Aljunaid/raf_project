@@ -43,7 +43,7 @@ class ReportMedicineStockoutAction
 
             // Update item status to needs_restocking
             $orderItem->update([
-                'item_status' => 'needs_restocking',
+                'item_status' => \App\Enums\OrderItemStatus::NeedsRestocking->value,
                 'metadata' => array_merge($orderItem->metadata ?? [], [
                     'stockout_reason' => $reason,
                     'stockout_reported_at' => now()->toIso8601String(),

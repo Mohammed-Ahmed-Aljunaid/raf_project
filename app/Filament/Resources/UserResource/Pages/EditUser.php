@@ -26,4 +26,22 @@ class EditUser extends EditRecord
     {
         return $this->getResource()::getUrl('index');
     }
+
+    protected function afterSave(): void
+    {
+        $user = $this->record;
+        if ($user->hasRole('driver')) {
+            \App\Models\DeliveryEmployee::updateOrCreate(
+                ['user_id' => $user->id],
+                [
+                    'name' => $user->name,
+                    'phone' => $user->phone,
+                    'employee_number' => 'DRV-' . str_pad((string) $user->id, 4, '0', STR_PAD_LEFT),
+                    'vehicle_type' => 'دراجة نارية',
+                    'is_available' => true,
+                    'is_active' => true,
+                ]
+            );
+        }
+    }
 }

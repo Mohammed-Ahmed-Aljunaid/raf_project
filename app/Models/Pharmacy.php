@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\PharmacyStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -130,5 +131,21 @@ class Pharmacy extends Authenticatable
     public function insuranceNetworks(): HasMany
     {
         return $this->hasMany(PharmacyInsuranceNetwork::class, 'pharmacy_id');
+    }
+
+    /**
+     * نطاق البحث الجغرافي لجلب الصيدليات الواقعة ضمن نصف قطر محدد (بالكيلومتر) مرتبة من الأقرب للأبعد.
+     */
+    public function scopeNearby(Builder $query, float $latitude, float $longitude, float $radiusKm = 10.0): Builder
+    {
+        $haversine = '(6371 * acos(cos(radians(?)) * cos(radians(latitude)) * cos(radians(longitude) - radians(?)) + sin(radians(?)) * sin(radians(latitude))))';
+
+        return $query
+            ->select('*')
+            ->selectRaw("{$haversine} AS distance_km", [$latitude, $longitude, $latitude])
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->having('distance_km', '<=', $radiusKm)
+            ->orderBy('distance_km', 'asc');
     }
 }

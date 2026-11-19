@@ -8,12 +8,15 @@ use App\Enums\DosageForm;
 use App\Filament\Resources\MedicineResource\Pages;
 use App\Models\Medicine;
 use Filament\Forms;
+use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Form;
 use Filament\Infolists;
+use Filament\Infolists\Components\SpatieMediaLibraryImageEntry;
 use Filament\Infolists\Infolist;
 use Filament\Resources\Resource;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables;
+use Filament\Tables\Columns\SpatieMediaLibraryImageColumn;
 use Filament\Tables\Table;
 
 /**
@@ -118,13 +121,15 @@ class MedicineResource extends Resource
 
                 Forms\Components\Section::make('الصورة والوصف والتحذيرات')
                     ->schema([
-                        Forms\Components\FileUpload::make('image_url')
+                        SpatieMediaLibraryFileUpload::make('image')
+                            ->collection('medicine_images')
                             ->label('صورة العبوة الرسمية')
                             ->image()
-                            ->directory('medicines')
-                            ->visibility('public')
+                            ->conversion('preview')
+                            ->fetchFileInformation(false)
                             ->imageResizeMode('cover')
-                            ->imageCropAspectRatio('1:1'),
+                            ->imageCropAspectRatio('1:1')
+                            ->helperText('صورة واضحة وموثوقة للعبوة الرسمية المطابقة للاسم التجاري والشكل الدوائي.'),
 
                         Forms\Components\Textarea::make('description')
                             ->label('الوصف الدوائي والتحذيرات الصيدلانية')
@@ -138,10 +143,12 @@ class MedicineResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\ImageColumn::make('image_url')
+                SpatieMediaLibraryImageColumn::make('image')
+                    ->collection('medicine_images')
+                    ->conversion('thumb')
                     ->label('الصورة')
                     ->circular()
-                    ->defaultImageUrl('/images/default-medicine.png'),
+                    ->defaultImageUrl(fn (Medicine $record) => $record->image_url),
 
                 Tables\Columns\TextColumn::make('name')
                     ->label('الاسم التجاري')
@@ -218,9 +225,12 @@ class MedicineResource extends Resource
             ->schema([
                 Infolists\Components\Section::make('بطاقة الدواء الرسمية بالكتالوج')
                     ->schema([
-                        Infolists\Components\ImageEntry::make('image_url')
+                        SpatieMediaLibraryImageEntry::make('image')
+                            ->collection('medicine_images')
+                            ->conversion('preview')
                             ->label('صورة العبوة')
-                            ->circular(),
+                            ->circular()
+                            ->defaultImageUrl(fn (Medicine $record) => $record->image_url),
 
                         Infolists\Components\TextEntry::make('name')
                             ->label('الاسم التجاري')

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Pharmacy\UpdatePharmacyProfileRequest;
 use App\Http\Resources\PharmacyResource;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -20,22 +21,26 @@ class PharmacyProfileController extends Controller
      *
      * GET /api/v1/pharmacy/profile
      */
-    public function show(): JsonResponse
+    public function show(Request $request): JsonResponse
     {
         // Get the authenticated pharmacy user
-        $pharmacy = Auth::user();
+        $pharmacy = $request->user() ?? Auth::user();
 
-        // Ensure the user is a pharmacy
-        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
-            return response()->json([
-                'message' => 'Unauthorized',
-            ], 403);
+        if (! $pharmacy) {
+            return ApiResponse::error('غير مصرح لك بعرض بيانات الصيدلية.', null, 401);
         }
 
-        // Return the pharmacy resource
-        return (new PharmacyResource($pharmacy))
-            ->response()
-            ->setStatusCode(200);
+        if (! ($pharmacy instanceof \App\Models\Pharmacy)) {
+            $linked = \App\Models\Pharmacy::where('phone', $pharmacy->phone)->first();
+            if ($linked) {
+                $pharmacy = $linked;
+            }
+        }
+
+        return ApiResponse::success(
+            new PharmacyResource($pharmacy),
+            'تم جلب بيانات الصيدلية بنجاح.'
+        );
     }
 
     /**
@@ -46,21 +51,26 @@ class PharmacyProfileController extends Controller
     public function update(UpdatePharmacyProfileRequest $request): JsonResponse
     {
         // Get the authenticated pharmacy user
-        $pharmacy = Auth::user();
+        $pharmacy = $request->user() ?? Auth::user();
 
-        // Ensure the user is a pharmacy
-        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
-            return response()->json([
-                'message' => 'Unauthorized',
-            ], 403);
+        // Ensure the entity is a pharmacy
+        if (! $pharmacy) {
+            return ApiResponse::error('غير مصرح لك بتعديل بيانات الصيدلية.', null, 401);
+        }
+
+        if (! ($pharmacy instanceof \App\Models\Pharmacy)) {
+            $linked = \App\Models\Pharmacy::where('phone', $pharmacy->phone)->first();
+            if ($linked) {
+                $pharmacy = $linked;
+            }
         }
 
         // Update the pharmacy profile with validated data
         $pharmacy->update($request->validated());
 
-        // Return the updated pharmacy resource
-        return (new PharmacyResource($pharmacy->fresh()))
-            ->response()
-            ->setStatusCode(200);
+        return ApiResponse::success(
+            new PharmacyResource($pharmacy->fresh()),
+            'تم تحديث بيانات الصيدلية بنجاح.'
+        );
     }
 }

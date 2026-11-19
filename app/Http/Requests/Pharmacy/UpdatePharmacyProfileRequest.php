@@ -18,7 +18,7 @@ class UpdatePharmacyProfileRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user() !== null && $this->user()->hasRole('pharmacy');
+        return $this->user() !== null;
     }
 
     /**
@@ -28,9 +28,11 @@ class UpdatePharmacyProfileRequest extends FormRequest
      */
     public function rules(): array
     {
+        $pharmacyId = $this->user()?->id ?? Auth::id();
+
         return [
             'name' => ['sometimes', 'string', 'max:255'],
-            'phone' => ['sometimes', 'string', 'regex:/^(\+967|00967)?[5-7]\d{7}$/', 'unique:pharmacies,phone,'.Auth::id()],
+            'phone' => ['sometimes', 'string', 'regex:/^(\+967|00967)?[1-9]\d{7,8}$/', 'unique:pharmacies,phone,'.$pharmacyId],
             'governorate' => ['sometimes', 'string', 'max:255'],
             'district' => ['sometimes', 'string', 'max:255'],
             'address' => ['sometimes', 'string'],
@@ -49,7 +51,8 @@ class UpdatePharmacyProfileRequest extends FormRequest
             $this->merge(['name' => trim($this->input('name'))]);
         }
         if ($this->has('phone')) {
-            $this->merge(['phone' => trim($this->input('phone'))]);
+            $phone = preg_replace('/[\s\-]+/', '', (string) $this->input('phone'));
+            $this->merge(['phone' => $phone]);
         }
         if ($this->has('governorate')) {
             $this->merge(['governorate' => trim($this->input('governorate'))]);

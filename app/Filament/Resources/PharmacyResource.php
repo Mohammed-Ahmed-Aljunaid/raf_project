@@ -75,29 +75,7 @@ class PharmacyResource extends Resource
 
                                 Forms\Components\Select::make('governorate')
                                     ->label('المحافظة')
-                                    ->options([
-                                        'صنعاء' => 'صنعاء',
-                                        'عدن' => 'عدن',
-                                        'تعز' => 'تعز',
-                                        'الحديدة' => 'الحديدة',
-                                        'إب' => 'إب',
-                                        'حضرموت' => 'حضرموت',
-                                        'ذمار' => 'ذمار',
-                                        'مأرب' => 'مأرب',
-                                        'عمران' => 'عمران',
-                                        'المحويت' => 'المحويت',
-                                        'الضالع' => 'الضالع',
-                                        'الجوف' => 'الجوف',
-                                        'سقطرى' => 'سقطرى',
-                                        'أبين' => 'أبين',
-                                        'لحج' => 'لحج',
-                                        'البيضاء' => 'البيضاء',
-                                        'حجة' => 'حجة',
-                                        'ريمة' => 'ريمة',
-                                        'المهرة' => 'المهرة',
-                                        'شبوة' => 'شبوة',
-
-                                    ])
+                                    ->options(\App\Enums\YemenGovernorate::options())
                                     ->required()
                                     ->searchable(),
 
@@ -262,14 +240,7 @@ class PharmacyResource extends Resource
 
                 Tables\Filters\SelectFilter::make('governorate')
                     ->label('المحافظة')
-                    ->options([
-                        'صنعاء' => 'صنعاء',
-                        'عدن' => 'عدن',
-                        'تعز' => 'تعز',
-                        'الحديدة' => 'الحديدة',
-                        'إب' => 'إب',
-                        'حضرموت' => 'حضرموت',
-                    ]),
+                    ->options(\App\Enums\YemenGovernorate::options()),
             ])
             ->actions([
                 Tables\Actions\ViewAction::make()->label('معاينة'),

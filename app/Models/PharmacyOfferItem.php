@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\OfferItemAvailability;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,6 +46,7 @@ class PharmacyOfferItem extends Model
     protected function casts(): array
     {
         return [
+            'availability_status' => OfferItemAvailability::class,
             'available_quantity' => 'integer',
             'unit_price' => 'decimal:2',
             'is_alternative' => 'boolean',

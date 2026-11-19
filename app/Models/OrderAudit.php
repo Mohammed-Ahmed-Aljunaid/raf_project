@@ -21,7 +21,10 @@ class OrderAudit extends Model
     protected $fillable = [
         'order_id',
         'user_id',
+        'actor_role',
         'action',
+        'from_status',
+        'to_status',
         'description',
         'changes',
         'ip_address',

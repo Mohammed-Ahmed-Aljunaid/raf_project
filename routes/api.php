@@ -53,8 +53,9 @@ Route::prefix('v1')->group(function () {
     |----------------------------------------------------------
     */
     Route::prefix('auth')->group(function () {
-        // Unified auth endpoints (login, verify-otp, logout)
+        // Unified auth endpoints (login, verify-otp, resend-otp, logout)
         Route::post('/verify-otp', [AuthController::class, 'verifyOtp']);
+        Route::post('/resend-otp', [AuthController::class, 'resendOtp']);
         Route::post('/login', [AuthController::class, 'login']);
         Route::post('/logout', [AuthController::class, 'logout'])
             ->middleware('auth:sanctum');
@@ -79,9 +80,11 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------
-    | Medicines
+    | Medicines & Autocomplete Suggestions
     |----------------------------------------------------------
     */
+    Route::get('medicines/suggestions', [MedicineController::class, 'suggestions'])->name('medicines.suggestions');
+    Route::get('catalog/drugs/search', [MedicineController::class, 'index'])->name('catalog.drugs.search');
     Route::apiResource('medicines', MedicineController::class)
         ->except(['update', 'destroy']); // We'll implement these later if needed
 
@@ -109,6 +112,8 @@ Route::prefix('v1')->group(function () {
         // Insurance
         Route::apiResource('insurances', CustomerInsuranceController::class)
             ->only(['index', 'store', 'show', 'update', 'destroy']);
+        Route::get('/insurance-policies', [CustomerInsuranceController::class, 'index']);
+        Route::post('/insurance-policies', [CustomerInsuranceController::class, 'store']);
         Route::put('/insurances/{insurance}/set-active', [CustomerInsuranceController::class, 'setActive']);
 
         // Notification Preferences
@@ -144,8 +149,19 @@ Route::prefix('v1')->group(function () {
         Route::post('/prescription-reader/{id}/convert-to-order', [PrescriptionReaderController::class, 'convertToOrder']);
         Route::post('/prescription-reader/convert-to-order', [PrescriptionReaderController::class, 'convertToOrder']);
 
-        // Support/Complaint
+        // Support/Complaint & Disputes (SRA Section 12)
         Route::post('/complaints', [CustomerComplaintController::class, 'store']);
+        Route::post('/disputes', [CustomerComplaintController::class, 'store']);
+        Route::post('/complaints/{complaint}/evidence', [CustomerComplaintController::class, 'attachEvidence']);
+        Route::get('/user/complaints', [CustomerComplaintController::class, 'userComplaints']);
+        Route::get('/complaints/{complaint}', [CustomerComplaintController::class, 'show']);
+        Route::get('/complaints/{complaint}/timeline', [CustomerComplaintController::class, 'timeline']);
+    });
+
+    // Direct Complaints & Disputes (SRA Section 12)
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::post('/complaints', [CustomerComplaintController::class, 'store']);
+        Route::post('/disputes', [CustomerComplaintController::class, 'store']);
         Route::post('/complaints/{complaint}/evidence', [CustomerComplaintController::class, 'attachEvidence']);
         Route::get('/user/complaints', [CustomerComplaintController::class, 'userComplaints']);
         Route::get('/complaints/{complaint}', [CustomerComplaintController::class, 'show']);
@@ -180,6 +196,7 @@ Route::prefix('v1')->group(function () {
 
         // Quotations, Bidding, Reservation & Stockouts (Spec Sections 8-12)
         Route::get('/orders/incoming', [PharmacyOfferController::class, 'incomingRequests']);
+        Route::get('/orders/{orderId}', [PharmacyOfferController::class, 'showOrder']);
         Route::post('/orders/{orderId}/submit-offer', [PharmacyOfferController::class, 'submitOffer']);
         Route::post('/orders/{orderId}/confirm-reservation', [PharmacyOfferController::class, 'confirmReservation']);
         Route::post('/orders/{orderId}/report-stockout', [PharmacyOfferController::class, 'reportStockout']);
@@ -204,7 +221,19 @@ Route::prefix('v1')->group(function () {
         Route::post('/medicines/{medicineId}/report-issue', [DeliveryTaskController::class, 'reportPickupIssue'])->name('delivery-tasks.report-issue');
         Route::post('/pickups/{pickupId}/complete', [DeliveryTaskController::class, 'completePickupStop'])->name('delivery-tasks.complete-pickup');
 
+        // Driver Live Location Ingestion (Spec Section 13 & FR-057)
+        Route::post('/{delivery_task}/location', [DeliveryTaskController::class, 'updateLocation'])->name('delivery-tasks.update-location');
+
         // Customer Delivery Verification (OTP)
         Route::post('/{delivery_task}/confirm-delivery', [DeliveryTaskController::class, 'confirmDelivery'])->name('delivery-tasks.confirm-delivery');
+    });
+
+    /*
+    |----------------------------------------------------------
+    | Operations & Dispatch Management (Require Sanctum Token)
+    |----------------------------------------------------------
+    */
+    Route::middleware('auth:sanctum')->prefix('operations')->group(function () {
+        Route::post('/orders/{order}/re-fulfill', [\App\Http\Controllers\Api\V1\Operations\OperationsOrderController::class, 'reFulfill']);
     });
 });

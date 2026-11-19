@@ -43,6 +43,7 @@ class PharmacyController extends Controller
 
         if (config('app.debug')) {
             $data['otp'] = $result['otp'];
+            $data['dev_otp'] = $result['otp'];
         }
 
         return ApiResponse::success($data, 'تم إنشاء حساب الصيدلية بنجاح.', 201);

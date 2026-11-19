@@ -25,10 +25,16 @@ class MedicineResource extends JsonResource
             'dosage_form' => $this->dosage_form instanceof DosageForm
                 ? $this->dosage_form->value
                 : ($this->dosage_form?->value ?? (string) $this->dosage_form),
+            'dosage_form_label' => $this->dosage_form instanceof DosageForm
+                ? $this->dosage_form->label()
+                : null,
+            'requires_prescription' => (bool) $this->requires_prescription,
+            'max_price' => $this->max_price !== null ? (float) $this->max_price : null,
             'manufacturer' => $this->manufacturer,
             'package_size' => $this->package_size,
             'description' => $this->description,
             'image_url' => $this->image_url,
+            'thumb_url' => $this->thumb_url,
             'is_active' => (bool) $this->is_active,
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),

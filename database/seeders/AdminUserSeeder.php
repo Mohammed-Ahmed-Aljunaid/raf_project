@@ -13,10 +13,9 @@ class AdminUserSeeder extends Seeder
 {
     public function run(): void
     {
-        // 🟨 افتراض معتمد للـMVP: بيانات Admin افتراضية (غيّرها لاحقاً)
         $adminPhone = '+967779991596';
-        $adminEmail = 'mohammed.ahmed.aljunaid@raf.local';
-        $adminPassword = '779991596';
+        $adminEmail = 'mohammed.ahmed.aljunaid@raf';
+        $adminPassword = '09371234';
 
         $admin = User::query()->updateOrCreate(
             ['phone' => $adminPhone],
@@ -26,6 +25,7 @@ class AdminUserSeeder extends Seeder
                 'governorate' => 'صنعاء',
                 'district' => 'التحرير',
                 'password' => Hash::make($adminPassword),
+                'phone_verified_at' => now(),
             ]
         );
 

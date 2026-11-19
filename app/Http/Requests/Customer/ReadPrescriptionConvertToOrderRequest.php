@@ -35,9 +35,7 @@ class ReadPrescriptionConvertToOrderRequest extends FormRequest
                     $fail('The file path is invalid.');
                 }
             }],
-            // We expect the analysis results to be passed in the request? Or we retrieve from cache?
-            // We'll retrieve from cache, so we don't need to validate analysis results here.
-            // But we can also accept them in the request and verify they match the cache? We'll skip for now.
+            'address_id' => ['nullable', 'integer', 'exists:customer_addresses,id'],
         ];
     }
 

@@ -52,14 +52,13 @@ class ViewComplaint extends ViewRecord
                     /** @var Complaint $complaint */
                     $complaint = $this->getRecord();
 
-                    $complaint->update([
-                        'status' => ComplaintStatus::Resolved,
-                        'resolution' => $data['resolution'],
-                        'refund_amount' => ! empty($data['refund_amount']) ? (float) $data['refund_amount'] : null,
-                        'resolution_notes' => $data['resolution_notes'],
-                        'resolved_by' => auth()->id(),
-                        'resolved_at' => now(),
-                    ]);
+                    app(\App\Actions\Support\ResolveComplaintDisputeAction::class)->execute(
+                        complaint: $complaint,
+                        staffUser: auth()->user(),
+                        resolution: $data['resolution'],
+                        refundAmount: ! empty($data['refund_amount']) ? (float) $data['refund_amount'] : null,
+                        notes: $data['resolution_notes'],
+                    );
 
                     Notification::make()
                         ->title('تم فض النزاع واعتماد القرار بنجاح')

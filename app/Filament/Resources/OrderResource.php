@@ -183,36 +183,25 @@ class OrderResource extends Resource
                             ->default('reassign_alternative_pharmacy')
                             ->required(),
 
+                        Forms\Components\Select::make('alternative_pharmacy_id')
+                            ->label('الصيدلية البديلة المختارة')
+                            ->options(fn () => \App\Models\Pharmacy::query()->where('status', \App\Enums\PharmacyStatus::Approved)->pluck('name', 'id'))
+                            ->searchable()
+                            ->visible(fn (\Filament\Forms\Get $get): bool => $get('restock_decision') === 'reassign_alternative_pharmacy'),
+
                         Forms\Components\Textarea::make('operational_notes')
                             ->label('ملاحظات وتفاصيل التوجيه')
                             ->placeholder('دوّن اسم الصيدلية البديلة، أو الصنف المستبعد، ورسالة العميل...')
                             ->required(),
                     ])
                     ->action(function (Order $record, array $data): void {
-                        $oldStatus = $record->status->value;
-
-                        // تحديث حالة الطلب إلى Processing لمواصلة مسار الاستلام
-                        $record->update([
-                            'status' => OrderStatus::Processing,
-                            'internal_notes' => ($record->internal_notes ? $record->internal_notes."\n" : '').
-                                '['.now()->toDateTimeString().'] معالجة عمليات ('.$data['restock_decision'].'): '.$data['operational_notes'],
-                        ]);
-
-                        // توثيق العملية في سجل التدقيق
-                        OrderAudit::query()->create([
-                            'order_id' => $record->id,
-                            'user_id' => auth()->id(),
-                            'action' => 'restock_handled',
-                            'description' => 'تمت معالجة إعادة توفير الدواء الناقص بواسطة غرفة العمليات: '.$data['restock_decision'],
-                            'changes' => [
-                                'old_status' => $oldStatus,
-                                'new_status' => OrderStatus::Processing->value,
-                                'decision' => $data['restock_decision'],
-                                'notes' => $data['operational_notes'],
-                            ],
-                            'ip_address' => request()->ip(),
-                            'user_agent' => request()->userAgent(),
-                        ]);
+                        app(\App\Actions\Operations\ReFulfillOrderItemAction::class)->execute(
+                            order: $record,
+                            operationsStaff: auth()->user(),
+                            decision: $data['restock_decision'],
+                            notes: $data['operational_notes'],
+                            alternativePharmacyId: ! empty($data['alternative_pharmacy_id']) ? (int) $data['alternative_pharmacy_id'] : null,
+                        );
 
                         Notification::make()
                             ->title('تمت معالجة إعادة التوفير بنجاح')
@@ -369,6 +358,46 @@ class OrderResource extends Resource
                         ]),
                     ])
                     ->columns(3),
+
+                Infolists\Components\Section::make('خريطة مسار التوصيل الميداني (السائق والصيدليات والعميل)')
+                    ->schema([
+                        Infolists\Components\ViewEntry::make('route_map')
+                            ->hiddenLabel()
+                            ->view('filament.resources.orders.order-route-map'),
+                    ]),
+
+                Infolists\Components\Section::make('الوصفات الطبية المرفقة (Prescriptions)')
+                    ->visible(fn (Order $record): bool => $record->all_prescriptions->isNotEmpty())
+                    ->schema([
+                        Infolists\Components\RepeatableEntry::make('all_prescriptions')
+                            ->label('الوصفات المرفقة بالطلب')
+                            ->schema([
+                                Infolists\Components\ImageEntry::make('image_url')
+                                    ->label('صورة الوصفة الطبية')
+                                    ->height(180)
+                                    ->url(fn ($record) => $record?->image_url)
+                                    ->openUrlInNewTab(),
+
+                                Infolists\Components\TextEntry::make('estimated_medicine_count')
+                                    ->label('العدد التقديري')
+                                    ->badge()
+                                    ->formatStateUsing(fn ($state) => $state ? $state.' أدوية' : 'غير محدد'),
+
+                                Infolists\Components\IconEntry::make('customer_count_not_sure')
+                                    ->label('غير متأكد من العدد؟')
+                                    ->boolean(),
+
+                                Infolists\Components\TextEntry::make('patient_name')
+                                    ->label('اسم المريض')
+                                    ->placeholder('غير محدد'),
+
+                                Infolists\Components\TextEntry::make('notes')
+                                    ->label('ملاحظات العميل')
+                                    ->placeholder('لا توجد ملاحظات')
+                                    ->columnSpan(2),
+                            ])
+                            ->columns(6),
+                    ]),
 
                 Infolists\Components\Section::make('الأدوية المطلوبة والصيدليات الموردة (Order Splitting)')
                     ->schema([

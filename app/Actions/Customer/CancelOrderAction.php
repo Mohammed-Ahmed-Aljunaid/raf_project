@@ -69,11 +69,43 @@ class CancelOrderAction
                 $message = 'تم إلغاء الطلب بنجاح.';
             }
 
+            // Auto-refund to customer wallet if paid via electronic wallet
+            $walletPayment = $order->payments()
+                ->where('method', 'wallet')
+                ->whereIn('status', [\App\Enums\PaymentStatus::Paid, 'paid', 'completed'])
+                ->first();
+
+            $isWalletPaid = $walletPayment !== null;
+
+            if ($isWalletPaid && $refundableAmount > 0) {
+                $wallet = \App\Models\Wallet::where('user_id', $order->customer_id)->first();
+                if ($wallet) {
+                    app(\App\Actions\Customer\ProcessWalletTransactionAction::class)->execute($wallet, [
+                        'type' => 'refund',
+                        'amount' => $refundableAmount,
+                        'description' => "استرداد مالي تلقائي للطلب الملغى برقم: {$order->order_number}",
+                    ]);
+                    $walletPayment->update(['status' => 'refunded']);
+                }
+            }
+
             // Release pharmacy reservations and update items
             $order->orderItems()->update(['item_status' => 'cancelled']);
 
             // Expire / cancel submitted pharmacy offers
             $order->pharmacyOffers()->update(['status' => 'cancelled']);
+
+            // Cancel active delivery task and release driver
+            foreach ($order->deliveryTasks as $deliveryTask) {
+                if ($deliveryTask->status !== \App\Enums\DeliveryTaskStatus::Delivered && $deliveryTask->status !== \App\Enums\DeliveryTaskStatus::Cancelled) {
+                    $deliveryTask->update([
+                        'status' => \App\Enums\DeliveryTaskStatus::Cancelled,
+                    ]);
+                    if ($deliveryTask->deliveryEmployee) {
+                        $deliveryTask->deliveryEmployee->update(['is_available' => true]);
+                    }
+                }
+            }
 
             // Update order status
             $order->update([

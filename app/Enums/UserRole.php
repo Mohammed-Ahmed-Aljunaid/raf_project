@@ -54,7 +54,10 @@ enum UserRole: string
             self::Support,
             self::Admin,
         ], true);
+        
     }
+
+   
 
     /**
      * كل القيم كنصوص (مفيد للـSeeder والـValidation).

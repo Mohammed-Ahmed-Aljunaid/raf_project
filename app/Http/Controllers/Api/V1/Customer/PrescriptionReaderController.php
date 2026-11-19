@@ -82,7 +82,11 @@ class PrescriptionReaderController extends Controller
     ): JsonResponse {
         $inputPath = $request->input('file_path') ?: $id;
         $filePath = 'temporary/prescriptions/'.basename((string) $inputPath);
-        $order = $action->execute($filePath, $request->user());
+        $order = $action->execute(
+            $filePath,
+            $request->user(),
+            $request->input('address_id') !== null ? (int) $request->input('address_id') : null
+        );
 
         return response()->json([
             'message' => 'Prescription converted to order successfully.',

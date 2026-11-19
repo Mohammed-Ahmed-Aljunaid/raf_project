@@ -35,8 +35,8 @@ class CreateCustomerAddressRequest extends FormRequest
             'description' => ['nullable', 'string'],
             'landmark' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string'],
-            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'latitude' => ['nullable', 'numeric', 'between:12.0,19.0'],
+            'longitude' => ['nullable', 'numeric', 'between:41.5,54.5'],
             'is_default' => ['sometimes', 'boolean'],
         ];
     }

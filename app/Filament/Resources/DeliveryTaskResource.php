@@ -429,6 +429,13 @@ class DeliveryTaskResource extends Resource
                             ])
                             ->columns(6),
                     ]),
+
+                Infolists\Components\Section::make('خريطة مسار المهمة الميدانية (السائق والصيدليات ومنزل العميل)')
+                    ->schema([
+                        Infolists\Components\ViewEntry::make('task_route_map')
+                            ->hiddenLabel()
+                            ->view('filament.resources.orders.order-route-map'),
+                    ]),
             ]);
     }
 

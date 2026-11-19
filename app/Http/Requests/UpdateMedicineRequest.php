@@ -25,6 +25,8 @@ class UpdateMedicineRequest extends FormRequest
             'active_ingredient' => ['sometimes', 'nullable', 'string', 'max:255'],
             'concentration' => ['sometimes', 'nullable', 'string', 'max:100'],
             'dosage_form' => ['sometimes', 'required', 'string', 'in:tablet,capsule,syrup,suspension,cream,ointment,gel,drops,inhaler,injection,iv,suppository,patch,powder,granules'],
+            'requires_prescription' => ['sometimes', 'boolean'],
+            'max_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'manufacturer' => ['sometimes', 'nullable', 'string', 'max:255'],
             'package_size' => ['sometimes', 'nullable', 'string', 'max:100'],
             'description' => ['sometimes', 'nullable', 'string'],

@@ -11,6 +11,7 @@ use App\Models\OrderItem;
 use App\Models\PharmacyOffer;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -23,11 +24,15 @@ class PharmacyDashboardController extends Controller
      *
      * GET /api/v1/pharmacy/dashboard/stats
      */
-    public function stats(): JsonResponse
+    public function stats(Request $request): JsonResponse
     {
-        $pharmacy = Auth::user();
+        $pharmacy = $request->user() ?? Auth::user();
 
-        if (! $pharmacy || ! $pharmacy->hasRole('pharmacy')) {
+        if (! $pharmacy) {
+            return ApiResponse::error('يرجى تسجيل الدخول أولاً.', null, 401);
+        }
+
+        if (! ($pharmacy instanceof \App\Models\Pharmacy) && ! $pharmacy->hasRole('pharmacy')) {
             return ApiResponse::error('غير مصرح لك بالوصول.', null, 403);
         }
 
@@ -59,11 +64,17 @@ class PharmacyDashboardController extends Controller
 
         $stats = [
             'total_orders' => $totalAssignedOrders,
+            'total_orders_today' => $totalAssignedOrders,
             'pending_preparation' => $pendingPreparation,
+            'ready_for_pickup_count' => $pendingPreparation,
             'completed_orders' => $completedOrders,
             'total_earnings_yr' => round($totalEarnings, 2),
+            'today_sales' => round($totalEarnings, 2),
+            'daily_sales' => round($totalEarnings, 2),
             'currency' => 'YR',
             'incoming_requests' => $activeIncomingRequests,
+            'pending_quotes_count' => $activeIncomingRequests,
+            'pending_orders_count' => $activeIncomingRequests,
             'submitted_offers_count' => $mySubmittedOffers,
         ];
 
@@ -107,7 +118,8 @@ class PharmacyDashboardController extends Controller
 
         $pending = PharmacyOffer::with(['order', 'items.medicine'])
             ->where('pharmacy_id', $pharmacy->id)
-            ->where('status', 'pending')
+            ->where('status', \App\Enums\PharmacyOfferStatus::Submitted->value)
+            ->where('expires_at', '>', now())
             ->latest()
             ->limit(15)
             ->get();

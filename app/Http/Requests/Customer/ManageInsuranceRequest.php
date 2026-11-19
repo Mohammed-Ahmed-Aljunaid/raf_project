@@ -32,9 +32,9 @@ class ManageInsuranceRequest extends FormRequest
         $rules = [
             'company_name' => ['required', 'string', 'max:255'],
             'network_or_plan' => ['required', 'string', 'max:255'],
-            'membership_number' => ['required', 'string', 'max:50', Rule::unique('insurances')->ignore($this->route('insurance'))],
+            'membership_number' => ['required', 'string', 'max:50', Rule::unique('insurances')->ignore($this->route('insurance'))->whereNull('deleted_at')],
             'policy_number' => ['nullable', 'string', 'max:50'],
-            'card_image' => ['nullable', File::image()->max(1024)], // 1MB max
+            'card_image' => ['nullable', File::image()->max(5120)], // 5MB max
             'expiration_date' => ['required', 'date', 'after_or_equal:today'],
             'policy_holder_info' => ['nullable', 'array'],
             'policy_holder_info.*' => ['nullable', 'string'],

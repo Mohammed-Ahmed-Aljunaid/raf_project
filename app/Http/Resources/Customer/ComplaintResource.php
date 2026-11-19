@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Resources\Customer;
 
+use App\Enums\ComplaintStatus;
+use App\Enums\ComplaintType;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -13,9 +15,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
  *
  * @property int $id
  * @property int|null $order_id
- * @property string $type
+ * @property ComplaintType|string $type
  * @property string $description
- * @property string $status
+ * @property ComplaintStatus|string $status
+ * @property float|null $refund_amount
+ * @property array|null $evidence_files
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -32,20 +36,13 @@ class ComplaintResource extends JsonResource
         return [
             'id' => $this->id,
             'order_id' => $this->order_id,
-            'type' => $this->type,
-            'type_label' => match ($this->type) {
-                'wrong_medication' => __('Wrong Medication'),
-                'damaged_package' => __('Damaged Package'),
-                'wrong_quantity' => __('Wrong Quantity'),
-                'expired_medication' => __('Expired Medication'),
-                'payment_issue' => __('Payment Issue'),
-                'insurance_issue' => __('Insurance Issue'),
-                'not_delivered' => __('Not Delivered'),
-                'other' => __('Other'),
-                default => $this->type,
-            },
+            'type' => $this->type instanceof ComplaintType ? $this->type->value : (string) $this->type,
+            'type_label' => $this->type instanceof ComplaintType ? $this->type->label() : (string) $this->type,
             'description' => $this->description,
-            'status' => $this->status,
+            'status' => $this->status instanceof ComplaintStatus ? $this->status->value : (string) $this->status,
+            'status_label' => $this->status instanceof ComplaintStatus ? $this->status->label() : (string) $this->status,
+            'refund_amount' => $this->refund_amount ? (float) $this->refund_amount : null,
+            'evidence_files' => $this->evidence_files ?? [],
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

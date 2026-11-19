@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Actions\Driver\CompletePharmacyPickupAction;
 use App\Actions\Driver\ConfirmDeliveryToCustomerAction;
 use App\Actions\Driver\ReportPickupIssueAction;
+use App\Actions\Driver\UpdateDriverLocationAction;
 use App\Actions\Driver\VerifyPickupMedicineAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AssignDeliveryTaskRequest;
@@ -223,5 +224,36 @@ class DeliveryTaskController extends Controller
             $updated->load('orderItem'),
             'تم تسجيل بلاغ المشكلة بنجاح وإشعار غرفة العمليات للمتابعة.'
         );
+    }
+
+    /**
+     * Update driver's live geolocation and heading angle during delivery (Spec Section 13 & FR-057).
+     *
+     * POST /api/v1/delivery-tasks/{id}/location
+     */
+    public function updateLocation(
+        Request $request,
+        int $id,
+        UpdateDriverLocationAction $action
+    ): JsonResponse {
+        $validated = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:12.0,19.0'],
+            'longitude' => ['required', 'numeric', 'between:41.5,54.5'],
+            'heading' => ['nullable', 'numeric', 'between:0,360'],
+            'speed' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $task = DeliveryTask::with('deliveryEmployee')->findOrFail($id);
+
+        $user = $request->user();
+        $isAssignedDriver = $task->deliveryEmployee?->user_id === $user->id;
+
+        if (! $isAssignedDriver) {
+            return ApiResponse::error('غير مصرح لك بتحديث موقع هذه المهمة.', null, 403);
+        }
+
+        $result = $action->execute($task, $validated);
+
+        return ApiResponse::success($result, 'تم تحديث الإحداثيات اللحظية بنجاح.');
     }
 }

@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -57,7 +58,7 @@ class UploadPrescriptionAction
             }
 
             // 4. إنشاء سجل الوصفة عبر علاقة المستخدم مباشرة
-            return $user->prescriptions()->create([
+            $prescription = $user->prescriptions()->create([
                 'image_path' => $imagePath,
                 'estimated_medicine_count' => $estimatedCount,
                 'customer_count_not_sure' => $isNotSure,
@@ -71,6 +72,15 @@ class UploadPrescriptionAction
                 'reviewed_at' => null,
                 'confirmed_at' => null,
             ]);
+
+            // 5. ربط الصورة بمجموعة الوسائط Spatie MediaLibrary
+            if ($imagePath && Storage::disk('public')->exists($imagePath)) {
+                $prescription->addMediaFromDisk($imagePath, 'public')
+                    ->preservingOriginal()
+                    ->toMediaCollection('prescription_images');
+            }
+
+            return $prescription;
         });
     }
 }

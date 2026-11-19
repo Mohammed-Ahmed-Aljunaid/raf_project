@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -40,9 +42,9 @@ class Payment extends Model
         return [
             'order_id' => 'integer',
             'user_id' => 'integer',
-            'amount' => 'decimal:2', // Precise monetary value
-            'method' => 'string', // Could be made into an enum later if needed
-            'status' => 'string', // Could be made into an enum later if needed
+            'amount' => 'decimal:2',
+            'method' => PaymentMethod::class,
+            'status' => PaymentStatus::class,
             'transaction_id' => 'string',
             'paid_at' => 'datetime',
             'created_at' => 'datetime',
@@ -71,7 +73,10 @@ class Payment extends Model
      */
     public function isSuccessful(): bool
     {
-        return $this->status === 'completed';
+        return $this->status === PaymentStatus::Paid
+            || $this->status?->value === 'paid'
+            || $this->status === 'completed'
+            || $this->status === 'paid';
     }
 
     /**
@@ -79,7 +84,9 @@ class Payment extends Model
      */
     public function isPending(): bool
     {
-        return $this->status === 'pending';
+        return $this->status === PaymentStatus::Pending
+            || $this->status?->value === 'pending'
+            || $this->status === 'pending';
     }
 
     /**
@@ -87,7 +94,9 @@ class Payment extends Model
      */
     public function hasFailed(): bool
     {
-        return $this->status === 'failed';
+        return $this->status === PaymentStatus::Failed
+            || $this->status?->value === 'failed'
+            || $this->status === 'failed';
     }
 
     /**
@@ -95,11 +104,15 @@ class Payment extends Model
      */
     public function methodLabel(): string
     {
+        if ($this->method instanceof PaymentMethod) {
+            return $this->method->label();
+        }
+
         return match ($this->method) {
             'cash' => __('Cash'),
             'wallet' => __('Wallet'),
             'insurance' => __('Insurance'),
-            default => $this->method,
+            default => (string) $this->method,
         };
     }
 
@@ -108,13 +121,17 @@ class Payment extends Model
      */
     public function statusLabel(): string
     {
+        if ($this->status instanceof PaymentStatus) {
+            return $this->status->label();
+        }
+
         return match ($this->status) {
             'pending' => __('Pending'),
-            'completed' => __('Completed'),
+            'completed', 'paid' => __('Completed'),
             'failed' => __('Failed'),
             'refunded' => __('Refunded'),
             'partially_refunded' => __('Partially Refunded'),
-            default => $this->status,
+            default => (string) $this->status,
         };
     }
 

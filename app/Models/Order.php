@@ -95,6 +95,14 @@ class Order extends Model
     }
 
     /**
+     * Backward-compatible alias for customer relation.
+     */
+    public function user(): BelongsTo
+    {
+        return $this->customer();
+    }
+
+    /**
      * Get the prescription associated with the order (legacy single prescription).
      */
     public function prescription(): BelongsTo
@@ -110,6 +118,29 @@ class Order extends Model
         return $this->belongsToMany(Prescription::class, 'order_prescriptions')
             ->withPivot('estimated_medicines')
             ->withTimestamps();
+    }
+
+    /**
+     * Get all prescriptions attached to the order (unifying both single and many-to-many relations).
+     *
+     * @return \Illuminate\Support\Collection<int, Prescription>
+     */
+    public function getAllPrescriptionsAttribute(): \Illuminate\Support\Collection
+    {
+        if ($this->relationLoaded('prescriptions') && $this->prescriptions->isNotEmpty()) {
+            return $this->prescriptions;
+        }
+
+        if ($this->relationLoaded('prescription') && $this->prescription) {
+            return collect([$this->prescription]);
+        }
+
+        $prescriptions = $this->prescriptions;
+        if ($prescriptions->isNotEmpty()) {
+            return $prescriptions;
+        }
+
+        return $this->prescription ? collect([$this->prescription]) : collect();
     }
 
     /**
@@ -170,6 +201,14 @@ class Order extends Model
     }
 
     /**
+     * Get the pharmacy offers received for this order (alias for pharmacyOffers).
+     */
+    public function offers(): HasMany
+    {
+        return $this->pharmacyOffers();
+    }
+
+    /**
      * Get the delivery task associated with this order.
      */
     public function deliveryTask(): HasOne
@@ -199,6 +238,22 @@ class Order extends Model
     public function audits(): HasMany
     {
         return $this->hasMany(OrderAudit::class);
+    }
+
+    /**
+     * Get the complaints/disputes associated with this order.
+     */
+    public function complaints(): HasMany
+    {
+        return $this->hasMany(Complaint::class);
+    }
+
+    /**
+     * Get the payments associated with this order.
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
     }
 
     /**

@@ -23,17 +23,26 @@ class OrderSummaryResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $snapshot = $this->delivery_address_snapshot;
+        $addressText = $snapshot['description'] ?? ($snapshot['street'] ?? ($this->address_description ?? ($this->address_district ?? 'صنعاء')));
+
         return [
             'id' => $this->id,
             'order_number' => $this->order_number,
-            'status' => $this->status,
+            'status' => $this->status?->value ?? (string) $this->status,
             'status_label' => $this->status?->label() ?? (string) $this->status,
-            'payment_status' => $this->payment_status,
+            'payment_status' => $this->payment_status?->value ?? (string) $this->payment_status,
             'payment_status_label' => $this->payment_status?->label() ?? (string) $this->payment_status,
-            'total_amount' => $this->total_amount,
-            'created_at' => $this->created_at,
-            // We might want to show the address label for quick reference
-            'address_label' => $this->address_label,
+            'subtotal' => $this->subtotal !== null ? (float) $this->subtotal : 0.0,
+            'delivery_fee' => $this->delivery_fee !== null ? (float) $this->delivery_fee : 1000.0,
+            'total_amount' => $this->total_amount !== null ? (float) $this->total_amount : 0.0,
+            'items_count' => $this->orderItems ? $this->orderItems->count() : 1,
+            'offers_count' => (int) ($this->pharmacy_offers_count ?? ($this->relationLoaded('pharmacyOffers') ? $this->pharmacyOffers->count() : $this->pharmacyOffers()->count())),
+            'is_split' => (bool) (($this->total_pickup_points ?? 1) > 1),
+            'delivery_address' => $addressText,
+            'address_label' => $snapshot['label'] ?? ($this->address_label ?? 'العنوان'),
+            'delivery_otp' => $this->delivery_otp,
+            'created_at' => $this->created_at?->toIso8601String(),
         ];
     }
 }

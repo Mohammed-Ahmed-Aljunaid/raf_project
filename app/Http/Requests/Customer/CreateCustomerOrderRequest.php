@@ -6,6 +6,7 @@ namespace App\Http\Requests\Customer;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * إنشاء طلب عميل جديد.
@@ -30,12 +31,23 @@ class CreateCustomerOrderRequest extends FormRequest
     {
         return [
             // Multiple prescriptions support (Spec Section 15) or legacy single prescription
-            'prescription_id' => ['nullable', 'exists:prescriptions,id'],
+            'prescription_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('prescriptions', 'id')->where(fn ($q) => $q->where('user_id', $this->user()?->id)),
+            ],
             'prescription_ids' => ['nullable', 'array'],
-            'prescription_ids.*' => ['integer', 'exists:prescriptions,id'],
+            'prescription_ids.*' => [
+                'integer',
+                Rule::exists('prescriptions', 'id')->where(fn ($q) => $q->where('user_id', $this->user()?->id)),
+            ],
 
             // Customer delivery address
-            'address_id' => ['required', 'exists:customer_addresses,id'],
+            'address_id' => [
+                'required',
+                'integer',
+                Rule::exists('customer_addresses', 'id')->where(fn ($q) => $q->where('user_id', $this->user()?->id)),
+            ],
 
             // Delivery time preference (Spec Section 6, Point 20)
             'delivery_time_preference' => ['nullable', 'string', 'in:asap,today,scheduled'],
@@ -53,7 +65,11 @@ class CreateCustomerOrderRequest extends FormRequest
             'customer_notes' => ['nullable', 'string', 'max:1000'],
 
             // Insurance document if using insurance (Spec Section 7)
-            'insurance_id' => ['nullable', 'exists:insurances,id'],
+            'insurance_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('insurances', 'id')->where(fn ($q) => $q->where('user_id', $this->user()?->id)),
+            ],
         ];
     }
 

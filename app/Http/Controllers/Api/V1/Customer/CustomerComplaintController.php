@@ -4,49 +4,48 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Customer;
 
+use App\Enums\ComplaintStatus;
+use App\Enums\ComplaintType;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Customer\StoreCustomerComplaintRequest;
 use App\Http\Resources\Customer\ComplaintResource;
 use App\Models\Complaint;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Auth;
 
 /**
  * Customer Complaint Controller.
+ *
+ * 🟩 من وثيقة SRA: القسم الرابع عشر — الشكاوى والنزاعات (البنود ٦٢ إلى ٦٧).
  */
 class CustomerComplaintController extends Controller
 {
     /**
-     * Store a newly created complaint.
+     * Store a newly created complaint with strict validation and IDOR protection.
      */
-    public function store()
+    public function store(StoreCustomerComplaintRequest $request): ComplaintResource
     {
-        // We'll create a request class for complaint submission, but for now we'll do validation in the controller.
-        // We'll create the request class later if needed, but let's do simple validation.
-
-        $user = Auth::user();
-
-        $data = request()->validate([
-            'order_id' => ['nullable', 'exists:orders,id'],
-            'type' => ['required', 'string', 'in:wrong_medication,damaged_package,wrong_quantity,expired_medication,payment_issue,insurance_issue,not_delivered,other'],
-            'description' => ['required', 'string'],
-            'evidence' => ['nullable', 'array'],
-            'evidence.*' => ['file', 'max:10240'], // 10MB per file
-        ]);
+        $user = $request->user() ?? Auth::user();
+        $data = $request->validated();
 
         $evidencePaths = [];
-        if (! empty($data['evidence'])) {
-            foreach ($data['evidence'] as $file) {
+        if ($request->hasFile('evidence')) {
+            foreach ($request->file('evidence') as $file) {
                 $evidencePaths[] = $file->store('complaint_evidence', 'public');
             }
         }
 
+        $typeValue = $data['type'] instanceof ComplaintType ? $data['type'] : ComplaintType::from($data['type']);
+
         $complaint = Complaint::create([
             'user_id' => $user->id,
-            'order_id' => $data['order_id'],
-            'type' => $data['type'],
+            'order_id' => $data['order_id'] ?? null,
+            'type' => $typeValue,
             'description' => $data['description'],
             'evidence_files' => ! empty($evidencePaths) ? $evidencePaths : null,
-            'status' => 'open',
+            'status' => ComplaintStatus::Open,
         ]);
 
         return new ComplaintResource($complaint);
@@ -55,28 +54,30 @@ class CustomerComplaintController extends Controller
     /**
      * Attach evidence to an existing complaint.
      */
-    public function attachEvidence(Complaint $complaint)
+    public function attachEvidence(Request $request, Complaint $complaint): JsonResponse
     {
         // Ensure the complaint belongs to the authenticated user
         if ($complaint->user_id !== Auth::id()) {
-            abort(403);
+            abort(403, 'غير مصرح لك بإرفاق أدلة لهذه الشكوى.');
         }
 
         // Validate the evidence files
-        $data = request()->validate([
-            'evidence' => ['required', 'array'],
-            'evidence.*' => ['file', 'max:10240'], // 10MB per file
+        $data = $request->validate([
+            'evidence' => ['required', 'array', 'max:5'],
+            'evidence.*' => ['file', 'mimes:jpeg,png,jpg,webp,pdf', 'max:10240'], // 10MB per file
         ]);
 
         $evidencePaths = $complaint->evidence_files ?? [];
-        foreach ($data['evidence'] as $file) {
-            $evidencePaths[] = $file->store('complaint_evidence', 'public');
+        if ($request->hasFile('evidence')) {
+            foreach ($request->file('evidence') as $file) {
+                $evidencePaths[] = $file->store('complaint_evidence', 'public');
+            }
         }
 
         $complaint->update(['evidence_files' => $evidencePaths]);
 
         return response()->json([
-            'message' => 'Evidence attached successfully.',
+            'message' => 'تم إرفاق الأدلة الإضافية بنجاح.',
             'evidence_files' => $evidencePaths,
         ], 200);
     }
@@ -84,9 +85,9 @@ class CustomerComplaintController extends Controller
     /**
      * Get the list of complaints for the authenticated user.
      */
-    public function userComplaints()
+    public function userComplaints(Request $request): AnonymousResourceCollection
     {
-        $user = Auth::user();
+        $user = $request->user() ?? Auth::user();
         $complaints = Complaint::where('user_id', $user->id)
             ->whereNull('deleted_at')
             ->latest()
@@ -98,11 +99,11 @@ class CustomerComplaintController extends Controller
     /**
      * Display the specified complaint.
      */
-    public function show(Complaint $complaint)
+    public function show(Complaint $complaint): ComplaintResource
     {
         // Ensure the complaint belongs to the authenticated user
         if ($complaint->user_id !== Auth::id()) {
-            abort(403);
+            abort(403, 'غير مصرح لك بالاطلاع على هذه الشكوى.');
         }
 
         return new ComplaintResource($complaint);
@@ -111,29 +112,55 @@ class CustomerComplaintController extends Controller
     /**
      * Get the timeline for the specified complaint.
      */
-    public function timeline(Complaint $complaint)
+    public function timeline(Complaint $complaint): JsonResponse
     {
         // Ensure the complaint belongs to the authenticated user
         if ($complaint->user_id !== Auth::id()) {
-            abort(403);
+            abort(403, 'غير مصرح لك بالاطلاع على مسار هذه الشكوى.');
         }
 
-        // We don't have a timeline model yet, so we'll return the complaint's created_at and updated_at as a simple timeline.
-        // We'll leave it as a TODO to create a complaint timeline model (for status changes, etc.)
+        $timeline = [
+            [
+                'timestamp' => $complaint->created_at?->toIso8601String(),
+                'event' => 'complaint_created',
+                'description' => 'تم استلام تذكرة الشكوى وفتح البلاغ في النظام.',
+            ],
+        ];
+
+        if ($complaint->status === ComplaintStatus::InProgress) {
+            $timeline[] = [
+                'timestamp' => $complaint->updated_at?->toIso8601String(),
+                'event' => 'investigation_in_progress',
+                'description' => 'الشكوى قيد التحقيق والمراجعة الفنية للأدلة من فريق الدعم.',
+            ];
+        }
+
+        if ($complaint->status === ComplaintStatus::Resolved) {
+            $refundText = $complaint->refund_amount ? " مع اعتماد تعويض بمبلغ {$complaint->refund_amount} ر.ي بالمحفظة." : '';
+            $timeline[] = [
+                'timestamp' => ($complaint->resolved_at ?? $complaint->updated_at)?->toIso8601String(),
+                'event' => 'complaint_resolved',
+                'description' => "تم اتخاذ قرار فض النزاع: {$complaint->resolution}.".$refundText,
+            ];
+        }
+
+        if ($complaint->status === ComplaintStatus::Closed) {
+            if ($complaint->resolved_at) {
+                $timeline[] = [
+                    'timestamp' => $complaint->resolved_at->toIso8601String(),
+                    'event' => 'complaint_resolved',
+                    'description' => "تم حل الشكوى بقرار: {$complaint->resolution}.",
+                ];
+            }
+            $timeline[] = [
+                'timestamp' => $complaint->updated_at?->toIso8601String(),
+                'event' => 'complaint_closed',
+                'description' => 'تم إغلاق التذكرة وأرشفتها بنجاح.',
+            ];
+        }
 
         return response()->json([
-            'timeline' => [
-                [
-                    'timestamp' => $complaint->created_at?->toIso8601String(),
-                    'event' => 'complaint_created',
-                    'description' => 'Complaint was submitted.',
-                ],
-                [
-                    'timestamp' => $complaint->updated_at?->toIso8601String(),
-                    'event' => 'complaint_updated',
-                    'description' => 'Complaint was last updated.',
-                ],
-            ],
+            'timeline' => $timeline,
         ]);
     }
 }

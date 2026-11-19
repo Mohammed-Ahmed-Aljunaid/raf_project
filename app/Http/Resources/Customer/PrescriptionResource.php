@@ -27,7 +27,8 @@ class PrescriptionResource extends JsonResource
         return [
             'id' => $this->id,
             'image_path' => $this->image_path,
-            'image_url' => $this->image_path ? Storage::disk('public')->url($this->image_path) : null,
+            'image_url' => $this->image_url,
+            'thumb_url' => $this->thumb_url,
             'estimated_medicine_count' => $this->estimated_medicine_count,
             'customer_count_not_sure' => (bool) $this->customer_count_not_sure,
             'patient_name' => $this->patient_name,

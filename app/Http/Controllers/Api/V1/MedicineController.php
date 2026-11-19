@@ -10,80 +10,54 @@ use App\Http\Requests\StoreMedicineRequest;
 use App\Http\Requests\UpdateMedicineRequest;
 use App\Http\Resources\MedicineResource;
 use App\Models\Medicine;
+use App\Services\MedicineSearchService;
+use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 /**
- * Medicine Controller for managing medicine catalog.
- *
- * Responsibility:
- * - Handle HTTP requests for medicine CRUD operations
- * - Validate incoming requests via Form Requests
- * - Return formatted responses via API Resources
- *
- * No business logic here (Clean Code principle)
+ * Medicine Controller for managing medicine catalog, smart search, and autocomplete suggestions.
  */
 class MedicineController extends Controller
 {
+    public function __construct(
+        protected MedicineSearchService $searchService
+    ) {}
+
     /**
      * Display a listing of medicines with optional search and filtering.
+     *
+     * GET /api/v1/medicines
      */
     public function index(SearchMedicinesRequest $request): AnonymousResourceCollection
     {
-        $validated = $request->validated();
-
-        $query = Medicine::query();
-
-        // Apply filters
-        if (isset($validated['query'])) {
-            $query->where(function ($q) use ($validated) {
-                $q->where('name', 'like', '%'.$validated['query'].'%')
-                    ->orWhere('active_ingredient', 'like', '%'.$validated['query'].'%')
-                    ->orWhere('manufacturer', 'like', '%'.$validated['query'].'%');
-            });
-        }
-
-        if (isset($validated['dosage_form'])) {
-            $query->where('dosage_form', $validated['dosage_form']);
-        }
-
-        if (isset($validated['manufacturer'])) {
-            $query->where('manufacturer', 'like', '%'.$validated['manufacturer'].'%');
-        }
-
-        if (isset($validated['active_ingredient'])) {
-            $query->where('active_ingredient', 'like', '%'.$validated['active_ingredient'].'%');
-        }
-
-        if (isset($validated['min_concentration']) && isset($validated['max_concentration'])) {
-            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) >= ?)", [$validated['min_concentration']])
-                ->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) <= ?)", [$validated['max_concentration']]);
-        } elseif (isset($validated['min_concentration'])) {
-            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) >= ?)", [$validated['min_concentration']]);
-        } elseif (isset($validated['max_concentration'])) {
-            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) <= ?)", [$validated['max_concentration']]);
-        }
-
-        if (isset($validated['is_active'])) {
-            $query->where('is_active', $validated['is_active']);
-        }
-
-        // Apply sorting
-        $sortBy = $validated['sort_by'] ?? 'name';
-        $sortDirection = $validated['sort_direction'] ?? 'asc';
-        $query->orderBy($sortBy, $sortDirection);
-
-        // Apply pagination
-        $limit = $validated['limit'] ?? 20;
-        $offset = $validated['offset'] ?? 0;
-
-        $medicines = $query->offset($offset)->limit($limit)->get();
+        $medicines = $this->searchService->search($request->validated());
 
         return MedicineResource::collection($medicines);
     }
 
     /**
+     * Instant autocomplete suggestions for customer search bar (Spec Section 7.2 & FR-009, FR-010).
+     * Supports both Yemeni and global approved medicines via OpenFDA.
+     *
+     * GET /api/v1/medicines/suggestions
+     */
+    public function suggestions(Request $request): JsonResponse
+    {
+        $query = (string) $request->input('query', '');
+        $limit = min((int) $request->input('limit', 10), 30);
+        $includeGlobal = filter_var($request->input('include_global', true), FILTER_VALIDATE_BOOLEAN);
+
+        $suggestions = $this->searchService->getSuggestions($query, $limit, $includeGlobal);
+
+        return ApiResponse::success($suggestions, 'تم جلب اقتراحات البحث بنجاح.');
+    }
+
+    /**
      * Store a newly created medicine in storage.
+     *
+     * POST /api/v1/medicines
      */
     public function store(StoreMedicineRequest $request): MedicineResource
     {
@@ -94,6 +68,8 @@ class MedicineController extends Controller
 
     /**
      * Display the specified medicine.
+     *
+     * GET /api/v1/medicines/{medicine}
      */
     public function show(Medicine $medicine): MedicineResource
     {
@@ -102,6 +78,8 @@ class MedicineController extends Controller
 
     /**
      * Update the specified medicine in storage.
+     *
+     * PUT/PATCH /api/v1/medicines/{medicine}
      */
     public function update(UpdateMedicineRequest $request, Medicine $medicine): MedicineResource
     {
@@ -112,6 +90,8 @@ class MedicineController extends Controller
 
     /**
      * Remove the specified medicine from storage.
+     *
+     * DELETE /api/v1/medicines/{medicine}
      */
     public function destroy(Medicine $medicine): JsonResponse
     {

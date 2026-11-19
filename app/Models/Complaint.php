@@ -25,6 +25,7 @@ class Complaint extends Model
     protected $fillable = [
         'user_id',
         'order_id',
+        'order_item_id',
         'type',
         'description',
         'status',
@@ -66,6 +67,14 @@ class Complaint extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /**
+     * Get the specific order item under dispute (if applicable).
+     */
+    public function orderItem(): BelongsTo
+    {
+        return $this->belongsTo(OrderItem::class, 'order_item_id');
     }
 
     /**

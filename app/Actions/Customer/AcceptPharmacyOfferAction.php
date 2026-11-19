@@ -52,6 +52,14 @@ class AcceptPharmacyOfferAction
         }
 
         return DB::transaction(function () use ($order, $selections) {
+            $order = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
+
+            if (! in_array($order->status, [OrderStatus::Pending, OrderStatus::Processing])) {
+                throw ValidationException::withMessages([
+                    'order' => ['تم تأكيد هذا الطلب مسبقاً أو أنه غير مؤهل للاختيار.'],
+                ]);
+            }
+
             $distinctPharmacyIds = [];
             $medicinesSubtotal = 0.0;
             $insuranceCoverageTotal = 0.0;

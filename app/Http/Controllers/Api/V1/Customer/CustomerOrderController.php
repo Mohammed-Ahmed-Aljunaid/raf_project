@@ -31,7 +31,8 @@ class CustomerOrderController extends Controller
     public function index(Request $request)
     {
         $orders = $request->user()->orders()
-            ->with('orderItems')
+            ->with(['orderItems', 'pharmacyOffers'])
+            ->withCount('pharmacyOffers')
             ->latest()
             ->paginate(15);
 

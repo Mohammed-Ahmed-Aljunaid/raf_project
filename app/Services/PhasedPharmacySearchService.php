@@ -45,12 +45,22 @@ class PhasedPharmacySearchService
 
         [$customerLat, $customerLng] = $coordinates;
 
-        // Base query: Only approved pharmacies accepting orders
+        // Calculate Bounding Box limits to pre-filter on the database level
+        $deltaLat = $radiusKm / 111.0;
+        $cosLat = cos(deg2rad($customerLat));
+        $deltaLng = $radiusKm / (111.0 * ($cosLat > 0.001 ? $cosLat : 1.0));
+
+        $minLat = $customerLat - $deltaLat;
+        $maxLat = $customerLat + $deltaLat;
+        $minLng = $customerLng - $deltaLng;
+        $maxLng = $customerLng + $deltaLng;
+
+        // Base query: Only approved pharmacies accepting orders within bounding box
         $query = Pharmacy::query()
             ->where('status', PharmacyStatus::Approved->value)
             ->where('order_acceptance', true)
-            ->whereNotNull('latitude')
-            ->whereNotNull('longitude');
+            ->whereBetween('latitude', [$minLat, $maxLat])
+            ->whereBetween('longitude', [$minLng, $maxLng]);
 
         // Filter by insurance company and network if order has insurance
         if (! empty($order->insurance_coverage['company_name'])) {

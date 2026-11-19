@@ -10,12 +10,16 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Process a wallet transaction (deposit, withdrawal, payment, refund).
+ * Process a wallet transaction (deposit, withdrawal, payment, refund) with pessimistic locking.
+ *
+ * 🟩 من الوثيقة: القسم السابع — نظام المحفظة والمدفوعات الإلكترونية (البند ٦٤ و BR-010).
  */
 class ProcessWalletTransactionAction
 {
     /**
-     * Execute the action.
+     * Execute the action atomically with pessimistic locking to prevent race conditions.
+     *
+     * @param  array{type: string, amount: float|int|string, description?: string|null}  $data
      */
     public function execute(Wallet $wallet, array $data): WalletTransaction
     {
@@ -23,30 +27,29 @@ class ProcessWalletTransactionAction
         $amount = (float) $data['amount'];
         $description = $data['description'] ?? null;
 
-        // Calculate the new balance
-        $newBalance = match ($type) {
-            'deposit' => $wallet->balance + $amount,
-            'withdrawal' => $wallet->balance - $amount,
-            'payment' => $wallet->balance - $amount,
-            'refund' => $wallet->balance + $amount,
-            default => throw new \InvalidArgumentException("نوع المعاملة غير صالح: {$type}"),
-        };
+        return DB::transaction(function () use ($wallet, $type, $amount, $description) {
+            $lockedWallet = Wallet::where('id', $wallet->id)->lockForUpdate()->firstOrFail();
+            $currentBalance = (float) $lockedWallet->balance;
 
-        // Ensure the balance does not go negative for withdrawal/payment
-        if (in_array($type, ['withdrawal', 'payment']) && $newBalance < 0) {
-            throw ValidationException::withMessages([
-                'amount' => ['الرصيد في المحفظة غير كافٍ لإتمام العملية.'],
-            ]);
-        }
+            $newBalance = match ($type) {
+                'deposit', 'refund' => $currentBalance + $amount,
+                'withdrawal', 'payment' => $currentBalance - $amount,
+                default => throw new \InvalidArgumentException("نوع المعاملة غير صالح: {$type}"),
+            };
 
-        // Use a transaction to update the wallet and create the transaction record atomically.
-        return DB::transaction(function () use ($wallet, $type, $amount, $newBalance, $description) {
+            // Ensure the balance does not go negative for withdrawal/payment
+            if (in_array($type, ['withdrawal', 'payment']) && $newBalance < 0) {
+                throw ValidationException::withMessages([
+                    'amount' => ['الرصيد في المحفظة غير كافٍ لإتمام العملية.'],
+                ]);
+            }
+
             // Update the wallet balance
-            $wallet->update(['balance' => $newBalance]);
+            $lockedWallet->update(['balance' => $newBalance]);
 
             // Create the transaction record
             return WalletTransaction::create([
-                'wallet_id' => $wallet->id,
+                'wallet_id' => $lockedWallet->id,
                 'type' => $type,
                 'amount' => $amount,
                 'balance_after' => $newBalance,

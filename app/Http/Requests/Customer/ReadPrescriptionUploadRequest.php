@@ -29,7 +29,12 @@ class ReadPrescriptionUploadRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'file' => ['required', File::image()->max(5120)], // 5MB max
+            'file' => [
+                'required',
+                'file',
+                'mimes:jpeg,png,jpg,webp,pdf',
+                'max:10240', // 10MB max for multi-page medical prescriptions
+            ],
         ];
     }
 

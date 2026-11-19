@@ -201,32 +201,13 @@ class ComplaintResource extends Resource
                             ->required(),
                     ])
                     ->action(function (Complaint $record, array $data): void {
-                        $record->update([
-                            'status' => ComplaintStatus::Resolved,
-                            'resolution' => $data['resolution'],
-                            'refund_amount' => ! empty($data['refund_amount']) ? (float) $data['refund_amount'] : null,
-                            'resolution_notes' => $data['resolution_notes'],
-                            'resolved_by' => auth()->id(),
-                            'resolved_at' => now(),
-                        ]);
-
-                        // توثيق قرار فض النزاع في سجل تدقيق الطلب إذا كانت الشكوى مرتبطة بطلب
-                        if ($record->order_id) {
-                            OrderAudit::query()->create([
-                                'order_id' => $record->order_id,
-                                'user_id' => auth()->id(),
-                                'action' => 'complaint_resolved',
-                                'description' => "تم فض نزاع الشكوى (#{$record->id}) بقرار: {$data['resolution']}".(! empty($data['refund_amount']) ? " ومبلغ تعويض: {$data['refund_amount']} ر.ي" : ''),
-                                'changes' => [
-                                    'complaint_id' => $record->id,
-                                    'resolution' => $data['resolution'],
-                                    'refund_amount' => $data['refund_amount'] ?? null,
-                                    'notes' => $data['resolution_notes'],
-                                ],
-                                'ip_address' => request()->ip(),
-                                'user_agent' => request()->userAgent(),
-                            ]);
-                        }
+                        app(\App\Actions\Support\ResolveComplaintDisputeAction::class)->execute(
+                            complaint: $record,
+                            staffUser: auth()->user(),
+                            resolution: $data['resolution'],
+                            refundAmount: ! empty($data['refund_amount']) ? (float) $data['refund_amount'] : null,
+                            notes: $data['resolution_notes'],
+                        );
 
                         Notification::make()
                             ->title('تم فض النزاع واعتماد القرار بنجاح')

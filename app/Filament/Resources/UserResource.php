@@ -90,16 +90,8 @@ class UserResource extends Resource
 
                         Forms\Components\Select::make('governorate')
                             ->label('المحافظة')
-                            ->options([
-                                'صنعاء' => 'صنعاء',
-                                'عدن' => 'عدن',
-                                'تعز' => 'تعز',
-                                'الحديدة' => 'الحديدة',
-                                'إب' => 'إب',
-                                'حضرموت' => 'حضرموت',
-                                'مأرب' => 'مأرب',
-                            ])
-                            ->default('صنعاء')
+                            ->options(\App\Enums\YemenGovernorate::options())
+                            ->default(\App\Enums\YemenGovernorate::Sanaa->value)
                             ->required(),
 
                         Forms\Components\TextInput::make('district')
@@ -214,7 +206,7 @@ class UserResource extends Resource
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
+                    // تم تعطيل الحذف الجماعي لحماية السجلات التدقيقية والارتباطات التشغيلية والمالية
                 ]),
             ]);
     }

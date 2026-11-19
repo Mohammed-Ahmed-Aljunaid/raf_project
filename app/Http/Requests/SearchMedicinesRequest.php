@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\DosageForm;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class SearchMedicinesRequest extends FormRequest
 {
@@ -22,11 +24,12 @@ class SearchMedicinesRequest extends FormRequest
     {
         return [
             'query' => ['sometimes', 'string', 'max:255'],
-            'dosage_form' => ['sometimes', 'string', 'in:tablet,capsule,syrup,suspension,cream,ointment,gel,drops,inhaler,injection,iv,suppository,patch,powder,granules'],
+            'dosage_form' => ['sometimes', Rule::enum(DosageForm::class)],
             'manufacturer' => ['sometimes', 'string', 'max:255'],
             'active_ingredient' => ['sometimes', 'string', 'max:255'],
             'min_concentration' => ['sometimes', 'numeric'],
             'max_concentration' => ['sometimes', 'numeric'],
+            'requires_prescription' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
             'sort_by' => ['sometimes', 'string', 'in:name,concentration,manufacturer,created_at'],
             'sort_direction' => ['sometimes', 'string', 'in:asc,desc'],

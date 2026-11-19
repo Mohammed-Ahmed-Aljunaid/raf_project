@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\PharmacyOfferStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -40,6 +41,7 @@ class PharmacyOffer extends Model
     protected function casts(): array
     {
         return [
+            'status' => PharmacyOfferStatus::class,
             'total_medicines_price' => 'decimal:2',
             'total_insurance_coverage' => 'decimal:2',
             'total_customer_share' => 'decimal:2',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\OrderItemStatus;
 use App\Enums\OrderSourceType;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -57,6 +58,7 @@ class OrderItem extends Model
         'customer_copay_amount' => 'decimal:2',
         'is_alternative' => 'boolean',
         'expiry_date' => 'date',
+        'item_status' => OrderItemStatus::class,
         'source' => OrderSourceType::class,
         'metadata' => 'array',
     ];

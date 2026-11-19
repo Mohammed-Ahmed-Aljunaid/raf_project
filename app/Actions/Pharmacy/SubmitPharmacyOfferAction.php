@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Pharmacy;
 
+use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\Pharmacy;
 use App\Models\PharmacyOffer;
@@ -22,9 +23,9 @@ use Illuminate\Validation\ValidationException;
 class SubmitPharmacyOfferAction
 {
     /**
-     * Default validity duration for pharmacy offers in minutes (Spec Section 16, Point 70).
+     * Default validity duration for pharmacy offers in minutes (24 hours to give customers sufficient time to review and accept).
      */
-    public const OFFER_VALIDITY_MINUTES = 30;
+    public const OFFER_VALIDITY_MINUTES = 1440;
 
     /**
      * Execute the action.
@@ -51,6 +52,13 @@ class SubmitPharmacyOfferAction
      */
     public function execute(Authenticatable|User|Pharmacy $pharmacyUser, Order $order, array $data): PharmacyOffer
     {
+        // Guard: Order must be open for offers
+        if (! in_array($order->status, [OrderStatus::Pending, OrderStatus::Processing])) {
+            throw ValidationException::withMessages([
+                'order' => ['عفواً، لا يمكن تقديم عروض أسعار على هذا الطلب نظراً لتأكيده أو إلغائه.'],
+            ]);
+        }
+
         // Guard: Check if pharmacy has already submitted an active offer
         $existingOffer = PharmacyOffer::where('order_id', $order->id)
             ->where('pharmacy_id', $pharmacyUser->id)
@@ -97,6 +105,10 @@ class SubmitPharmacyOfferAction
 
             // Create each item record
             foreach ($data['items'] as $item) {
+                $defaultCustomerShare = ($item['availability_status'] !== 'unavailable')
+                    ? ((int) $item['available_quantity'] * (float) $item['unit_price'])
+                    : 0.0;
+
                 PharmacyOfferItem::create([
                     'pharmacy_offer_id' => $offer->id,
                     'medicine_id' => $item['medicine_id'],
@@ -109,7 +121,7 @@ class SubmitPharmacyOfferAction
                     'expiration_date' => $item['expiration_date'] ?? null,
                     'is_insurance_covered' => ! empty($item['is_insurance_covered']),
                     'insurance_coverage_amount' => (float) ($item['insurance_coverage_amount'] ?? 0.0),
-                    'customer_share_amount' => (float) ($item['customer_share_amount'] ?? 0.0),
+                    'customer_share_amount' => (float) ($item['customer_share_amount'] ?? $defaultCustomerShare),
                     'pharmacist_notes' => $item['pharmacist_notes'] ?? null,
                     'is_selected_by_customer' => false,
                 ]);

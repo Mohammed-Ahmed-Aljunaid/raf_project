@@ -4,18 +4,24 @@ declare(strict_types=1);
 
 namespace App\Actions\Customer;
 
+use App\Services\PrescriptionAiVisionService;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Analyze a prescription for the reader service.
+ * تحليل صورة الوصفة الطبية بالذكاء الاصطناعي (Read Prescription Analyze Action).
  *
- * 🟩 من الوثيقة: القسم الثالث (البند ٩، ١٠، ١١)
+ * 🟩 من وثيقة SRA: القسم الثالث (البنود 9، 10، 11) و FR-017 / FR-018:
  * - استخراج بيانات الأدوية بنسب ثقة منفصلة لكل حقل (اسم، تركيز، شكل، كمية، تعليمات).
- * - مقارنة العدد المتوقع بالمكتشف وإظهار تنبيه ذكي دون إضافة أدوية وهمية.
+ * - مقارنة العدد المتوقع بالمكتشف وإظهار تنبيه ذكي دون اختلاق أدوية وهمية.
+ * - الاستعانة بمحرك الرؤية الحاسوبية الحقيقي (PrescriptionAiVisionService).
  */
 class ReadPrescriptionAnalyzeAction
 {
+    public function __construct(
+        protected PrescriptionAiVisionService $visionService
+    ) {}
+
     /**
      * Execute the action.
      *
@@ -23,47 +29,28 @@ class ReadPrescriptionAnalyzeAction
      */
     public function execute(string $filePath, ?int $expectedCount = null): array
     {
-        // التحقق من وجود الملف على القرص
+        // 1. التحقق من وجود الملف على القرص
         if (! Storage::disk('public')->exists($filePath)) {
             throw ValidationException::withMessages([
                 'file_path' => ['ملف الوصفة الطبية غير موجود أو تعذر الوصول إليه.'],
             ]);
         }
 
-        // نتائج التحليل البصري الذكي مع نسب ثقة منفصلة لكل حقل (البند ١٠)
-        $medications = [
-            [
-                'name' => 'Panadol',
-                'confidence' => 0.95,
-                'concentration' => '500 mg',
-                'concentration_confidence' => 0.9,
-                'form' => 'Tablet',
-                'form_confidence' => 0.85,
-                'quantity' => 10,
-                'quantity_confidence' => 0.8,
-                'dosage_instructions' => 'Take one tablet every 6 hours as needed.',
-                'dosage_confidence' => 0.75,
-            ],
-            [
-                'name' => 'Augmentin',
-                'confidence' => 0.8,
-                'concentration' => '625 mg',
-                'concentration_confidence' => 0.85,
-                'form' => 'Tablet',
-                'form_confidence' => 0.8,
-                'quantity' => 5,
-                'quantity_confidence' => 0.7,
-                'dosage_instructions' => 'Take one tablet every 12 hours for 7 days.',
-                'dosage_confidence' => 0.7,
-            ],
-        ];
+        $fullPath = Storage::disk('public')->path($filePath);
 
+        // 2. التحليل البصري الذكي الحقيقي من ملف الصورة الفعلي
+        $analysis = $this->visionService->analyzePrescription($fullPath);
+        $medications = $analysis['medications'] ?? [];
         $detectedCount = count($medications);
 
-        // تطبيق البند رقم ١١ من وثيقة المواصفات: مقارنة العدد المتوقع بالمكتشف
+        // 3. مقارنة العدد المتوقع بالمكتشف (البند 11 و FR-020)
         $mismatchWarning = null;
         if ($expectedCount !== null && $expectedCount !== $detectedCount) {
-            $mismatchWarning = "تم التعرف على {$detectedCount} أدوية بينما أشرت إلى أن الوصفة قد تحتوي على {$expectedCount} أدوية، قد يكون هناك دواء لم يتم التعرف عليه.";
+            if ($detectedCount === 0) {
+                $mismatchWarning = "أشرت إلى أن الوصفة قد تحتوي على {$expectedCount} أدوية، ولكن لم نتمكن من تمييز أي دواء بوضوح في الصورة. يرجى التأكد من الإضاءة ووضوح خط الطبيب.";
+            } else {
+                $mismatchWarning = "تم التعرف على {$detectedCount} أدوية بينما أشرت إلى أن الوصفة قد تحتوي على {$expectedCount} أدوية، قد يكون هناك دواء لم يتم التعرف عليه.";
+            }
         }
 
         return [
@@ -71,7 +58,8 @@ class ReadPrescriptionAnalyzeAction
             'detected_count' => $detectedCount,
             'expected_count' => $expectedCount,
             'mismatch_warning' => $mismatchWarning,
-            'note' => 'تم استخراج نتائج التحليل البصري المنفصلة بنجاح وفق متطلبات نسب الثقة.',
+            'clinical_notes' => $analysis['clinical_notes'] ?? null,
+            'note' => $analysis['note'] ?? ($detectedCount > 0 ? 'تم استخراج نتائج التحليل البصري الحقيقي بنجاح.' : 'لم يتم العثور على أدوية مؤكدة بالصورة.'),
         ];
     }
 }

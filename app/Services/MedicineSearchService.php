@@ -10,6 +10,10 @@ use Illuminate\Support\Collection;
 
 class MedicineSearchService
 {
+    public function __construct(
+        protected DrugCatalogEnrichmentService $enrichmentService
+    ) {}
+
     /**
      * Search medicines with filters and full-text search.
      */
@@ -19,7 +23,20 @@ class MedicineSearchService
 
         // Apply text search
         if (! empty($filters['query'])) {
-            $searchTerm = '%'.$filters['query'].'%';
+            $rawQuery = trim($filters['query']);
+            $searchTerm = '%'.$rawQuery.'%';
+
+            // إذا كان البحث عن دواء عالمي أو عدد النتائج قليل، يتم استدعاء الكتالوج العالمي وحفظه تلقائياً
+            if (mb_strlen($rawQuery) >= 2) {
+                $existingCount = Medicine::where('name', 'like', $searchTerm)
+                    ->orWhere('active_ingredient', 'like', $searchTerm)
+                    ->count();
+
+                if ($existingCount < 3) {
+                    $this->enrichmentService->searchGlobalMedicines($rawQuery, 5);
+                }
+            }
+
             $query->where(function ($q) use ($searchTerm) {
                 $q->where('name', 'like', $searchTerm)
                     ->orWhere('active_ingredient', 'like', $searchTerm)
@@ -42,13 +59,18 @@ class MedicineSearchService
             $query->where('active_ingredient', 'like', '%'.$filters['active_ingredient'].'%');
         }
 
-        // Apply concentration range filters
+        // Apply concentration range filters (robust numeric extraction)
         if (! empty($filters['min_concentration'])) {
-            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) >= ?)", [$filters['min_concentration']]);
+            $query->whereRaw("(CAST(REPLACE(REPLACE(concentration, ' mg', ''), 'mg', '') AS INTEGER) >= ?)", [$filters['min_concentration']]);
         }
 
         if (! empty($filters['max_concentration'])) {
-            $query->whereRaw("(CAST(REPLACE(concentration, ' mg', '') AS INTEGER) <= ?)", [$filters['max_concentration']]);
+            $query->whereRaw("(CAST(REPLACE(REPLACE(concentration, ' mg', ''), 'mg', '') AS INTEGER) <= ?)", [$filters['max_concentration']]);
+        }
+
+        // Apply prescription requirement filter
+        if (isset($filters['requires_prescription'])) {
+            $query->where('requires_prescription', (bool) $filters['requires_prescription']);
         }
 
         // Apply active status filter
@@ -65,30 +87,43 @@ class MedicineSearchService
         $limit = $filters['limit'] ?? 20;
         $offset = $filters['offset'] ?? 0;
 
-        $medicines = $query->offset($offset)->limit($limit)->get();
-
-        return $medicines;
+        return $query->offset($offset)->limit($limit)->get();
     }
 
     /**
-     * Get search suggestions based on partial input.
+     * Get search suggestions based on partial input with autocomplete and external enrichment.
+     *
+     * @param string $query مصطلح البحث
+     * @param int $limit الحد الأقصى للاقتراحات
+     * @param bool $includeGlobal تضمين الأدوية العالمية من OpenFDA عند الحاجة
+     * @return Collection
      */
-    public function getSuggestions(string $query, int $limit = 10): Collection
+    public function getSuggestions(string $query, int $limit = 10, bool $includeGlobal = true): Collection
     {
-        if (empty($query)) {
+        $cleanQuery = trim($query);
+        if (empty($cleanQuery)) {
             return collect();
         }
 
-        $searchTerm = $query.'%';
+        $searchTerm = '%' . $cleanQuery . '%';
 
-        return Medicine::where('name', 'like', $searchTerm)
-            ->orWhere('active_ingredient', 'like', $searchTerm)
+        // 1. البحث في دليل الأدوية اليمني المركزي المعتمد
+        $localMedicines = Medicine::query()
+            ->where(function ($q) use ($searchTerm) {
+                $q->where('name', 'like', $searchTerm)
+                    ->orWhere('active_ingredient', 'like', $searchTerm);
+            })
+            ->where('is_active', true)
             ->limit($limit)
-            ->get(['id', 'name', 'active_ingredient', 'concentration', 'dosage_form'])
-            ->map(function ($medicine) {
+            ->get()
+            ->map(function (Medicine $medicine) {
                 $dosageFormVal = $medicine->dosage_form instanceof DosageForm
                     ? $medicine->dosage_form->value
                     : ($medicine->dosage_form?->value ?? (string) $medicine->dosage_form);
+
+                $dosageFormLabel = $medicine->dosage_form instanceof DosageForm
+                    ? $medicine->dosage_form->label()
+                    : $dosageFormVal;
 
                 return [
                     'id' => $medicine->id,
@@ -96,9 +131,25 @@ class MedicineSearchService
                     'active_ingredient' => $medicine->active_ingredient,
                     'concentration' => $medicine->concentration,
                     'dosage_form' => $dosageFormVal,
-                    'display' => $medicine->name.' - '.$medicine->concentration.' '.$dosageFormVal,
+                    'dosage_form_label' => $dosageFormLabel,
+                    'manufacturer' => $medicine->manufacturer,
+                    'requires_prescription' => (bool) $medicine->requires_prescription,
+                    'max_price' => $medicine->max_price !== null ? (float) $medicine->max_price : null,
+                    'thumb_url' => $medicine->thumb_url,
+                    'origin' => 'yemeni_catalog',
+                    'display' => sprintf('%s (%s) - %s', $medicine->name, $medicine->concentration, $dosageFormLabel),
                 ];
             });
+
+        // 2. إذا كانت النتائج المحلية قليلة والعميل يبحث عن علاج محتمل (حرفين فأكثر)، نستعلم الكتالوج العالمي
+        if ($includeGlobal && $localMedicines->count() < $limit && mb_strlen($cleanQuery) >= 2) {
+            $remainingCount = $limit - $localMedicines->count();
+            $globalMedicines = $this->enrichmentService->searchGlobalMedicines($cleanQuery, $remainingCount);
+
+            return $localMedicines->concat($globalMedicines)->values();
+        }
+
+        return $localMedicines;
     }
 
     /**
