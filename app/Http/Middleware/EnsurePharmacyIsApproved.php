@@ -40,3 +40,4 @@ class EnsurePharmacyIsApproved
         return $next($request);
     }
 }
+
