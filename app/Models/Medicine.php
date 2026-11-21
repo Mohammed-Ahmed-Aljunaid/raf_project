@@ -84,7 +84,10 @@ class Medicine extends Model implements HasMedia
         if ($this->hasMedia('medicine_images')) {
             $url = $this->getFirstMediaUrl('medicine_images', 'preview') ?: $this->getFirstMediaUrl('medicine_images');
         } elseif (! empty($value) && filter_var($value, FILTER_VALIDATE_URL)) {
-            $url = $value;
+            // تجاهل روابط Unsplash العشوائية لضمان عدم عرض صور وهمية مضللة
+            if (! str_contains($value, 'images.unsplash.com')) {
+                $url = $value;
+            }
         }
 
         if ($url) {
@@ -96,7 +99,7 @@ class Medicine extends Model implements HasMedia
             return $url;
         }
 
-        return $this->resolveRealMedicinePhoto();
+        return null;
     }
 
     /**

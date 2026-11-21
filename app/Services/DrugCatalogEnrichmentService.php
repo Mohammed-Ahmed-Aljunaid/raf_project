@@ -603,18 +603,9 @@ class DrugCatalogEnrichmentService
     /**
      * صور طبية توضيحية عالية الدقة حسب الشكل الدوائي
      */
-    protected function getDosageFormImageUrl(DosageForm $form): string
+    protected function getDosageFormImageUrl(DosageForm $form): ?string
     {
-        return match ($form) {
-            DosageForm::TABLET => 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=500&q=80',
-            DosageForm::CAPSULE => 'https://images.unsplash.com/photo-1550572017-edd951aa8f72?w=500&q=80',
-            DosageForm::SYRUP => 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?w=500&q=80',
-            DosageForm::INJECTION => 'https://images.unsplash.com/photo-1579165466791-78822231267f?w=500&q=80',
-            DosageForm::DROPS => 'https://images.unsplash.com/photo-1607613009820-a29f7bb81c04?w=500&q=80',
-            DosageForm::INHALER => 'https://images.unsplash.com/photo-1584017911766-d451b3d0e843?w=500&q=80',
-            DosageForm::CREAM, DosageForm::OINTMENT => 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=500&q=80',
-            default => 'https://images.unsplash.com/photo-1471864190281-a93a3070b6de?w=500&q=80',
-        };
+        return null;
     }
 
     /**

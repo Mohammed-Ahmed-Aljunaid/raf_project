@@ -98,11 +98,42 @@ class MedicineSearchService
      * @param bool $includeGlobal تضمين الأدوية العالمية من OpenFDA عند الحاجة
      * @return Collection
      */
-    public function getSuggestions(string $query, int $limit = 10, bool $includeGlobal = true): Collection
+    public function getSuggestions(string $query, int $limit = 25, bool $includeGlobal = true): Collection
     {
         $cleanQuery = trim($query);
+
+        // عند فتح الكتالوج بدون استعلام، نعيد قائمة الأدوية المعتمدة لتمكين التصفح المباشر
         if (empty($cleanQuery)) {
-            return collect();
+            return Medicine::query()
+                ->where('is_active', true)
+                ->orderBy('name', 'asc')
+                ->limit($limit)
+                ->get()
+                ->map(function (Medicine $medicine) {
+                    $dosageFormVal = $medicine->dosage_form instanceof DosageForm
+                        ? $medicine->dosage_form->value
+                        : ($medicine->dosage_form?->value ?? (string) $medicine->dosage_form);
+
+                    $dosageFormLabel = $medicine->dosage_form instanceof DosageForm
+                        ? $medicine->dosage_form->label()
+                        : $dosageFormVal;
+
+                    return [
+                        'id' => $medicine->id,
+                        'name' => $medicine->name,
+                        'active_ingredient' => $medicine->active_ingredient,
+                        'concentration' => $medicine->concentration,
+                        'dosage_form' => $dosageFormVal,
+                        'dosage_form_label' => $dosageFormLabel,
+                        'manufacturer' => $medicine->manufacturer,
+                        'requires_prescription' => (bool) $medicine->requires_prescription,
+                        'max_price' => $medicine->max_price !== null ? (float) $medicine->max_price : null,
+                        'image_url' => $medicine->image_url,
+                        'thumb_url' => $medicine->thumb_url,
+                        'origin' => 'yemeni_catalog',
+                        'display' => sprintf('%s (%s) - %s', $medicine->name, $medicine->concentration, $dosageFormLabel),
+                    ];
+                });
         }
 
         $searchTerm = '%' . $cleanQuery . '%';
@@ -111,7 +142,9 @@ class MedicineSearchService
         $localMedicines = Medicine::query()
             ->where(function ($q) use ($searchTerm) {
                 $q->where('name', 'like', $searchTerm)
-                    ->orWhere('active_ingredient', 'like', $searchTerm);
+                    ->orWhere('active_ingredient', 'like', $searchTerm)
+                    ->orWhere('description', 'like', $searchTerm)
+                    ->orWhere('manufacturer', 'like', $searchTerm);
             })
             ->where('is_active', true)
             ->limit($limit)
@@ -135,6 +168,7 @@ class MedicineSearchService
                     'manufacturer' => $medicine->manufacturer,
                     'requires_prescription' => (bool) $medicine->requires_prescription,
                     'max_price' => $medicine->max_price !== null ? (float) $medicine->max_price : null,
+                    'image_url' => $medicine->image_url,
                     'thumb_url' => $medicine->thumb_url,
                     'origin' => 'yemeni_catalog',
                     'display' => sprintf('%s (%s) - %s', $medicine->name, $medicine->concentration, $dosageFormLabel),

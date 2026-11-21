@@ -46,7 +46,7 @@ class MedicineController extends Controller
     public function suggestions(Request $request): JsonResponse
     {
         $query = (string) $request->input('query', '');
-        $limit = min((int) $request->input('limit', 10), 30);
+        $limit = min((int) $request->input('limit', 25), 100);
         $includeGlobal = filter_var($request->input('include_global', true), FILTER_VALIDATE_BOOLEAN);
 
         $suggestions = $this->searchService->getSuggestions($query, $limit, $includeGlobal);
