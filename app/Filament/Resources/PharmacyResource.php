@@ -292,6 +292,8 @@ class PharmacyResource extends Resource
                             'order_acceptance' => false,
                         ]);
 
+                        $record->tokens()->delete();
+
                         Notification::make()
                             ->title('تم رفض ترخيص الصيدلية')
                             ->body("تم تسجيل رفض ترخيص {$record->name} مع تدوين سبب الرفض.")
@@ -319,6 +321,8 @@ class PharmacyResource extends Resource
                             'admin_notes' => $data['admin_notes'],
                             'order_acceptance' => false,
                         ]);
+
+                        $record->tokens()->delete();
 
                         Notification::make()
                             ->title('تم إيقاف الصيدلية مؤقتاً')

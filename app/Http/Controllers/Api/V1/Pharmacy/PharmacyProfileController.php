@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Pharmacy;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Pharmacy\UpdatePharmacyProfileRequest;
 use App\Http\Resources\PharmacyResource;
+use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;

@@ -199,9 +199,14 @@ class UserResource extends Resource
                     ->color(fn (User $record): string => $record->status === UserStatus::Suspended ? 'success' : 'danger')
                     ->requiresConfirmation()
                     ->action(function (User $record): void {
+                        $newStatus = $record->status === UserStatus::Suspended ? UserStatus::Active : UserStatus::Suspended;
                         $record->update([
-                            'status' => $record->status === UserStatus::Suspended ? UserStatus::Active : UserStatus::Suspended,
+                            'status' => $newStatus,
                         ]);
+
+                        if ($newStatus === UserStatus::Suspended) {
+                            $record->tokens()->delete();
+                        }
                     }),
             ])
             ->bulkActions([

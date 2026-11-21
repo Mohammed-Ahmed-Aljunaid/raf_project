@@ -30,6 +30,11 @@ class EditUser extends EditRecord
     protected function afterSave(): void
     {
         $user = $this->record;
+
+        if ($user->status === \App\Enums\UserStatus::Suspended) {
+            $user->tokens()->delete();
+        }
+
         if ($user->hasRole('driver')) {
             \App\Models\DeliveryEmployee::updateOrCreate(
                 ['user_id' => $user->id],

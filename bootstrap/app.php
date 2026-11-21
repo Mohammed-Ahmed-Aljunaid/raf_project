@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->alias([
             'check.status' => \App\Http\Middleware\CheckUserStatus::class,
+            'pharmacy.approved' => \App\Http\Middleware\EnsurePharmacyIsApproved::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

@@ -69,8 +69,18 @@ final class LoginAction
 
             if ($user->isSuspended()) {
                 throw ValidationException::withMessages([
-                    'phone' => ['الحساب موقوف. يرجى التواصل مع الدعم.'],
+                    'phone' => ['تم تجميد هذا الحساب من قبل إدارة المنصة. يرجى التواصل مع الدعم.'],
                 ]);
+            }
+
+            // فحص كابتن التوصيل إن كان معطلاً
+            if ($user->deliveryEmployee()->exists()) {
+                $employee = $user->deliveryEmployee;
+                if ($employee && ! $employee->is_active) {
+                    throw ValidationException::withMessages([
+                        'phone' => ['حساب موظف التوصيل غير منشط حالياً من قبل الإدارة.'],
+                    ]);
+                }
             }
 
             return $user;
@@ -98,7 +108,13 @@ final class LoginAction
 
             if ($pharmacy->status === PharmacyStatus::Suspended) {
                 throw ValidationException::withMessages([
-                    'phone' => ['تم إيقاف حساب الصيدلية، يرجى مراجعة إدارة المنصة.'],
+                    'phone' => ['تم إيقاف حساب الصيدلية مؤقتاً لمخالفة الشروط، يرجى مراجعة إدارة المنصة.'],
+                ]);
+            }
+
+            if ($pharmacy->status === PharmacyStatus::Rejected) {
+                throw ValidationException::withMessages([
+                    'phone' => ['تم رفض ترخيص الصيدلية: ' . ($pharmacy->rejection_reason ?: 'يرجى مراجعة إدارة المنصة.')],
                 ]);
             }
 

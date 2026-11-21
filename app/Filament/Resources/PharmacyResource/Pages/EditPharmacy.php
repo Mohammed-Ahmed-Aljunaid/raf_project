@@ -17,4 +17,13 @@ class EditPharmacy extends EditRecord
             Actions\DeleteAction::make(),
         ];
     }
+
+    protected function afterSave(): void
+    {
+        $pharmacy = $this->record;
+
+        if (in_array($pharmacy->status, [\App\Enums\PharmacyStatus::Suspended, \App\Enums\PharmacyStatus::Rejected])) {
+            $pharmacy->tokens()->delete();
+        }
+    }
 }

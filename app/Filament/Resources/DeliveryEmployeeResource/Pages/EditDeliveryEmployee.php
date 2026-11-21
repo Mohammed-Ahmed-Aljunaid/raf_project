@@ -23,5 +23,14 @@ class EditDeliveryEmployee extends EditRecord
     {
         return $this->getResource()::getUrl('index');
     }
+
+    protected function afterSave(): void
+    {
+        $employee = $this->record;
+
+        if (! $employee->is_active && $employee->user) {
+            $employee->user->tokens()->delete();
+        }
+    }
 }
 

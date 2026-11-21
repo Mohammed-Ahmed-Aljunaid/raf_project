@@ -42,4 +42,11 @@ final class ApiResponse
     ): JsonResponse {
         return self::error($message, $errors, $status);
     }
+
+    public static function notFound(
+        string $message = 'العنصر المطلوب غير موجود.',
+        ?array $errors = null
+    ): JsonResponse {
+        return self::error($message, $errors, 404);
+    }
 }

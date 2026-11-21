@@ -90,10 +90,10 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------
-    | Customer (تتطلب توكن)
+    | Customer (تتطلب توكن + فحص حالة التنشيط)
     |----------------------------------------------------------
     */
-    Route::middleware('auth:sanctum')->prefix('customer')->group(function () {
+    Route::middleware(['auth:sanctum', 'check.status'])->prefix('customer')->group(function () {
         // Profile
         Route::get('/profile', [CustomerProfileController::class, 'show']);
         Route::put('/profile', [CustomerProfileController::class, 'update']);
@@ -159,7 +159,7 @@ Route::prefix('v1')->group(function () {
     });
 
     // Direct Complaints & Disputes (SRA Section 12)
-    Route::middleware('auth:sanctum')->group(function () {
+    Route::middleware(['auth:sanctum', 'check.status'])->group(function () {
         Route::post('/complaints', [CustomerComplaintController::class, 'store']);
         Route::post('/disputes', [CustomerComplaintController::class, 'store']);
         Route::post('/complaints/{complaint}/evidence', [CustomerComplaintController::class, 'attachEvidence']);
@@ -170,45 +170,43 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------
-    | Pharmacy (Require Sanctum Token)
+    | Pharmacy (Require Sanctum Token & Status Check)
     |----------------------------------------------------------
     */
-    Route::middleware('auth:sanctum')->prefix('pharmacy')->group(function () {
-        // Profile
+    Route::middleware(['auth:sanctum', 'check.status'])->prefix('pharmacy')->group(function () {
+        // Profile & Basic Info (Accessible to newly registered and under_review pharmacies)
         Route::get('/profile', [PharmacyProfileController::class, 'show']);
         Route::put('/profile', [PharmacyProfileController::class, 'update']);
-
-        // Working Hours & Order Acceptance
-        Route::get('/working-hours', [PharmacyWorkingHoursController::class, 'show']);
-        Route::put('/working-hours', [PharmacyWorkingHoursController::class, 'updateWorkingHours']);
-        Route::put('/order-acceptance', [PharmacyWorkingHoursController::class, 'toggleOrderAcceptance']);
-
-        // Dashboard Analytics
-        Route::get('/dashboard/stats', [PharmacyDashboardController::class, 'stats']);
-        Route::get('/orders/recent', [PharmacyDashboardController::class, 'recentOrders']);
-        Route::get('/offers/pending', [PharmacyDashboardController::class, 'pendingOffers']);
         Route::get('/notifications/unread-count', [PharmacyDashboardController::class, 'unreadNotificationCount']);
+        Route::get('/working-hours', [PharmacyWorkingHoursController::class, 'show']);
 
-        // Insurance Coverages & Contracted Networks (Spec Sections 6 & 7)
+        // Insurance Networks
         Route::get('/insurance-networks', [PharmacyNetworkController::class, 'index']);
         Route::post('/insurance-networks', [PharmacyNetworkController::class, 'store']);
         Route::delete('/insurance-networks/{id}', [PharmacyNetworkController::class, 'destroy']);
 
-        // Quotations, Bidding, Reservation & Stockouts (Spec Sections 8-12)
-        Route::get('/orders/incoming', [PharmacyOfferController::class, 'incomingRequests']);
-        Route::get('/orders/{orderId}', [PharmacyOfferController::class, 'showOrder']);
-        Route::post('/orders/{orderId}/submit-offer', [PharmacyOfferController::class, 'submitOffer']);
-        Route::post('/orders/{orderId}/confirm-reservation', [PharmacyOfferController::class, 'confirmReservation']);
-        Route::post('/orders/{orderId}/report-stockout', [PharmacyOfferController::class, 'reportStockout']);
-        Route::get('/offers', [PharmacyOfferController::class, 'myOffers']);
+        // Operational & Bidding Endpoints (Require Official Admin/Approver Approval)
+        Route::middleware('pharmacy.approved')->group(function () {
+            Route::put('/working-hours', [PharmacyWorkingHoursController::class, 'updateWorkingHours']);
+            Route::put('/order-acceptance', [PharmacyWorkingHoursController::class, 'toggleOrderAcceptance']);
+            Route::get('/dashboard/stats', [PharmacyDashboardController::class, 'stats']);
+            Route::get('/orders/recent', [PharmacyDashboardController::class, 'recentOrders']);
+            Route::get('/offers/pending', [PharmacyDashboardController::class, 'pendingOffers']);
+            Route::get('/orders/incoming', [PharmacyOfferController::class, 'incomingRequests']);
+            Route::get('/orders/{orderId}', [PharmacyOfferController::class, 'showOrder']);
+            Route::post('/orders/{orderId}/submit-offer', [PharmacyOfferController::class, 'submitOffer']);
+            Route::post('/orders/{orderId}/confirm-reservation', [PharmacyOfferController::class, 'confirmReservation']);
+            Route::post('/orders/{orderId}/report-stockout', [PharmacyOfferController::class, 'reportStockout']);
+            Route::get('/offers', [PharmacyOfferController::class, 'myOffers']);
+        });
     });
 
     /*
     |----------------------------------------------------------
-    | Delivery Tasks (Require Sanctum Token)
+    | Delivery Tasks (Require Sanctum Token & Active Driver Check)
     |----------------------------------------------------------
     */
-    Route::middleware('auth:sanctum')->prefix('delivery-tasks')->group(function () {
+    Route::middleware(['auth:sanctum', 'check.status'])->prefix('delivery-tasks')->group(function () {
         // Driver Assigned Tasks
         Route::get('/assigned', [DeliveryTaskController::class, 'assigned'])->name('delivery-tasks.assigned');
 
@@ -233,7 +231,7 @@ Route::prefix('v1')->group(function () {
     | Operations & Dispatch Management (Require Sanctum Token)
     |----------------------------------------------------------
     */
-    Route::middleware('auth:sanctum')->prefix('operations')->group(function () {
+    Route::middleware(['auth:sanctum', 'check.status'])->prefix('operations')->group(function () {
         Route::post('/orders/{order}/re-fulfill', [\App\Http\Controllers\Api\V1\Operations\OperationsOrderController::class, 'reFulfill']);
     });
 });
