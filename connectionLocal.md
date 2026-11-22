@@ -10,7 +10,7 @@
 1. **تتغير باستمرار:** بمجرد الانتقال من شبكة واي فاي إلى أخرى أو إعادة تشغيل الراوتر.
 2. **محصورة داخل نفس الراوتر:** لا يستطيع الهاتف الاتصال بها إذا كنت تستخدم إنترنت الشريحة (4G/5G/يمن موبايل) أو شبكة خارجية.
 
-**الحل:** نقوم بإنشاء **نفق آمن (Tunnel)** يربط المنفذ `8000` بجهاز الكمبيوتر برابط إنترنت عالمي مشفر بـ `HTTPS` (مثل: `https://raf-health.loca.lt`).
+**الحل:** نقوم بإنشاء **نفق آمن (Tunnel)** يربط المنفذ `8000` بجهاز الكمبيوتر برابط إنترنت عالمي مشفر بـ `HTTPS` (مثل: `https://raf.loca.lt`).
 - يصبح الهاتف قادراً على الوصول للباك إند من **أي مكان في العالم ومن أي شبكة** تماماً كأنه موقع مرفوع على الإنترنت.
 
 ---
@@ -23,7 +23,7 @@
 2. **سيرفر لارافيل** بالأمر التالي:
    ```bash
    cd c:\Users\lenovo\raf_project
-   php artisan serve --host=0.0.0.0 --port=8000
+   php artisan serve
    ```
    *(يجب إبقاء هذه النافذة مفتوحة طوال فترة عملك).*
 
@@ -33,18 +33,15 @@
 افتح **نافذة تيرمنال ثانية مستقلة**، وشغّل الأمر التالي عبر أداة `localtunnel` المتاحة لديك في النظام:
 
 ```bash
-npx localtunnel --port 8000 --subdomain raf-health
+npx localtunnel --port 8000 --subdomain raf
 ```
 
 - **ماذا سيفعل هذا الأمر؟**
-  سيقوم بحجز نطاق عالمي وربطه بمنفذ `8000`، وسيظهر لك في التيرمنال رسالة مثل:
+  سيقوم بحجز نطاق عالمي باسم `raf` وربطه بمنفذ `8000`، وسيظهر لك في التيرمنال:
   ```text
-  your url is: https://raf-health.loca.lt
+  your url is: https://raf.loca.lt
   ```
-- *ملاحظة:* إذا كان النطاق `raf-health` مشغولاً، يمكنك تغيير الاسم لأي اسم تريده، مثلاً:
-  ```bash
-  npx localtunnel --port 8000 --subdomain raf-app-test
-  ```
+- *ملاحظة:* إذا كان النطاق `raf` محجوزاً مسبقاً من قِبل شخص آخر على خوادم localtunnel العالمية، يمكنك كتابة أي لاحقة بسيطة تفضلها، مثلاً `raf-app` أو `raf-dev`.
 
 > [!TIP]
 > **بديل ممتاز متاح أيضاً (Cloudflare Quick Tunnels):**
@@ -67,10 +64,10 @@ npx localtunnel --port 8000 --subdomain raf-health
   static const String localDeviceBaseUrl = 'http://192.168.60.247:8000/api/v1';
 
   /// عنوان النفق السحابي للتجربة من أي شبكة ومن خارج المنزل (Tunnel URL)
-  static const String tunnelBaseUrl = 'https://raf-health.loca.lt/api/v1';
+  static const String tunnelBaseUrl = 'https://raf.loca.lt/api/v1';
 
   /// عنوان السيرفر الرسمي السحابي (Production)
-  static const String productionBaseUrl = 'https://api.raf-health.com/api/v1';
+  static const String productionBaseUrl = 'https://api.raf.ye/api/v1';
 
   /// الرابط النشط حالياً (قابل للتغيير ديناميكياً لتسهيل التطوير والاختبار)
   static String activeBaseUrl = tunnelBaseUrl; // <--- هنا التعديل!
@@ -84,7 +81,7 @@ npx localtunnel --port 8000 --subdomain raf-health
 
 ### الخطوة الرابعة: تشغيل التطبيق في الهاتف
 قم بعمل **Hot Restart** (بالضغط على حرف `R` في تيرمنال الفلاتر) أو أعد تشغيل التطبيق.
-- سيقوم التطبيق الآن بمخاطبة السيرفر عبر الرابط العالمي `https://raf-health.loca.lt/api/v1`.
+- سيقوم التطبيق الآن بمخاطبة السيرفر عبر الرابط العالمي `https://raf.loca.lt/api/v1`.
 - يمكنك تجربة إطفاء الواي فاي في هاتفك وتشغيل بيانات الهاتف (4G)، وستجد التطبيق يعمل بكفاءة 100%!
 
 ---
@@ -109,10 +106,10 @@ npx localtunnel --port 8000 --subdomain raf-health
 1. **إعداد ملف البيئة الرسمي (`.env`):**
    عند رفع كود لارافيل إلى السيرفر السحابي (مثل DigitalOcean, Hetzner, AWS, أو استضافة cPanel/Cloud):
    ```env
-   APP_NAME="RAF Health"
+   APP_NAME="Raf"
    APP_ENV=production
    APP_DEBUG=false
-   APP_URL=https://api.raf-health.com
+   APP_URL=https://api.raf.ye
 
    # بيانات قاعدة البيانات الإنتاجية على السيرفر
    DB_CONNECTION=mysql
@@ -143,7 +140,7 @@ npx localtunnel --port 8000 --subdomain raf-health
    - افتح الملف: `lib/core/constants/api_endpoints.dart`
    - السطر 18: تأكد من كتابة نطاقك الحقيقي:
      ```dart
-     static const String productionBaseUrl = 'https://api.raf-health.com/api/v1';
+     static const String productionBaseUrl = 'https://api.raf.ye/api/v1';
      ```
    - السطر 27: غيّر الرابط النشط ليكون هو رابط الإنتاج:
      ```dart
@@ -187,8 +184,9 @@ static String activeBaseUrl = emulatorBaseUrl; // http://10.0.2.2:8000/api/v1
 static String activeBaseUrl = localDeviceBaseUrl; // http://192.168.60.247:8000/api/v1
 
 // 3. للتجربة من أي مكان في العالم ومن أي شريحة 4G عبر النفق:
-static String activeBaseUrl = tunnelBaseUrl; // https://raf-health.loca.lt/api/v1
+static String activeBaseUrl = tunnelBaseUrl; // https://raf.loca.lt/api/v1
 
 // 4. عند نشر التطبيق في متجر جوجل بلاي والموقع السحابي:
-static String activeBaseUrl = productionBaseUrl; // https://api.raf-health.com/api/v1
+static String activeBaseUrl = productionBaseUrl; // https://api.raf.ye/api/v1
 ```
+
