@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Enums\UserRole;
 use App\Filament\Resources\DeliveryEmployeeResource\Pages;
 use App\Models\DeliveryEmployee;
 use App\Models\User;
@@ -69,15 +70,18 @@ class DeliveryEmployeeResource extends Resource
 
                         Forms\Components\Select::make('user_id')
                             ->label('حساب المستخدم المرتبط (تسجيل الدخول في التطبيق)')
-                            ->options(
-                                User::query()
-                                    ->latest()
-                                    ->pluck('name', 'id')
+                            ->options(fn (?DeliveryEmployee $record) => User::query()
+                                ->whereHas('roles', fn ($query) => $query->where('name', UserRole::Driver->value))
+                                ->when($record?->user_id, fn ($query, $userId) => $query->orWhere('id', $userId))
+                                ->latest()
+                                ->get()
+                                ->mapWithKeys(fn (User $user): array => [$user->id => "{$user->name} ({$user->phone})"])
                             )
                             ->searchable()
                             ->preload()
+                            ->unique(ignoreRecord: true)
                             ->nullable()
-                            ->helperText('اربط السائق بحسابه في المنظومة ليتمكن من استلام المهام وتتبع الـ GPS في تطبيق السائق.'),
+                            ->helperText('يُسمح فقط بربط حسابات المستخدمين الذين يحملون دور "سائق" ليتمكن من استلام المهام وتتبع الـ GPS.'),
 
                         Forms\Components\TextInput::make('employee_number')
                             ->label('الرقم الوظيفي / كود السائق')

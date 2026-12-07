@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Actions\Customer;
 
+use App\Enums\OfferItemAvailability;
 use App\Enums\OrderSourceType;
 use App\Enums\OrderStatus;
+use App\Enums\PharmacyOfferStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\PharmacyOffer;
 use App\Models\PharmacyOfferItem;
 use App\Models\User;
 use App\Services\DeliveryFeeCalculatorService;
@@ -67,15 +70,31 @@ class AcceptPharmacyOfferAction
 
             // Clear previous draft order items if any
             $order->orderItems()->delete();
+            $selectedCountPerOffer = [];
 
             // Process each selected offer item
             foreach ($selections as $selection) {
-                $offerItem = PharmacyOfferItem::with('pharmacyOffer', 'medicine')->findOrFail($selection['pharmacy_offer_item_id']);
+                $offerItem = PharmacyOfferItem::with(['pharmacyOffer', 'medicine', 'suggestedAlternative'])
+                    ->findOrFail($selection['pharmacy_offer_item_id']);
                 $offer = $offerItem->pharmacyOffer;
 
-                if ($offer->isExpired()) {
+                if (! $offer || $offer->order_id !== $order->id) {
                     throw ValidationException::withMessages([
-                        'offer' => ["انتهت صلاحية عرض الصيدلية لهذا الدواء ({$offerItem->medicine->name}). يرجى تحديث العروض."],
+                        'selections' => ['الصنف المختار لا ينتمي لعروض هذا الطلب.'],
+                    ]);
+                }
+
+                $itemLabel = $offerItem->medicine?->name ?? $offerItem->medicine_name ?? 'الدواء';
+
+                if ($offer->isExpired() || in_array($offer->status, [PharmacyOfferStatus::Expired, PharmacyOfferStatus::Rejected, PharmacyOfferStatus::Cancelled], true)) {
+                    throw ValidationException::withMessages([
+                        'offer' => ["انتهت صلاحية عرض الصيدلية لهذا الدواء ({$itemLabel}). يرجى تحديث العروض."],
+                    ]);
+                }
+
+                if ($offerItem->availability_status === OfferItemAvailability::Unavailable || $offerItem->available_quantity <= 0) {
+                    throw ValidationException::withMessages([
+                        'selections' => ["الصنف ({$itemLabel}) غير متوفر في هذا العرض."],
                     ]);
                 }
 
@@ -87,15 +106,32 @@ class AcceptPharmacyOfferAction
 
                 $pharmacyId = $offer->pharmacy_id;
                 $distinctPharmacyIds[$pharmacyId] = true;
+                $selectedCountPerOffer[$offer->id] = ($selectedCountPerOffer[$offer->id] ?? 0) + 1;
 
                 $unitPrice = (float) $offerItem->unit_price;
-                $itemSubtotal = $qty * $unitPrice;
-                $coverage = (float) $offerItem->insurance_coverage_amount;
-                $copay = (float) $offerItem->customer_share_amount;
+                $itemSubtotal = round($qty * $unitPrice, 2);
+
+                if ($offerItem->is_insurance_covered) {
+                    $ratio = $offerItem->available_quantity > 0 ? ($qty / $offerItem->available_quantity) : 1.0;
+                    $coverage = round((float) $offerItem->insurance_coverage_amount * $ratio, 2);
+                    $copay = round(max(0.0, $itemSubtotal - $coverage), 2);
+                } else {
+                    $coverage = 0.0;
+                    $copay = $itemSubtotal;
+                }
 
                 $medicinesSubtotal += $itemSubtotal;
                 $insuranceCoverageTotal += $coverage;
-                $customerShareTotal += ($copay > 0 ? $copay : $itemSubtotal);
+                $customerShareTotal += $copay;
+
+                $isAlternative = (bool) $offerItem->is_alternative
+                    || $offerItem->availability_status === OfferItemAvailability::Alternative;
+                $dispensedMedicineId = $isAlternative
+                    ? ($offerItem->suggested_alternative_id ?? $offerItem->medicine_id)
+                    : $offerItem->medicine_id;
+                $dispensedMedicineName = $isAlternative
+                    ? ($offerItem->suggestedAlternative?->name ?: ($offerItem->alternative_description ?: ($offerItem->medicine?->name ?? $offerItem->medicine_name ?? 'دواء بديل')))
+                    : ($offerItem->medicine?->name ?? $offerItem->medicine_name ?? 'دواء');
 
                 // Mark offer item as selected
                 $offerItem->update(['is_selected_by_customer' => true]);
@@ -104,27 +140,59 @@ class AcceptPharmacyOfferAction
                 OrderItem::create([
                     'order_id' => $order->id,
                     'pharmacy_id' => $pharmacyId,
-                    'medicine_id' => $offerItem->medicine_id,
+                    'medicine_id' => $dispensedMedicineId,
                     'pharmacy_offer_item_id' => $offerItem->id,
-                    'medicine_name' => $offerItem->medicine->name,
-                    'concentration' => $offerItem->medicine->concentration,
-                    'pharmaceutical_form' => $offerItem->medicine->dosage_form?->value ?? 'tablet',
+                    'medicine_name' => $dispensedMedicineName,
+                    'concentration' => $offerItem->suggestedAlternative?->concentration ?? $offerItem->medicine?->concentration,
+                    'pharmaceutical_form' => ($offerItem->suggestedAlternative?->dosage_form ?? $offerItem->medicine?->dosage_form)?->value ?? 'tablet',
                     'quantity' => $qty,
                     'unit_price' => $unitPrice,
                     'total_price' => $itemSubtotal,
                     'unit_price_before_insurance' => $unitPrice,
                     'insurance_coverage_amount' => $coverage,
                     'customer_copay_amount' => $copay,
-                    'is_alternative' => $offerItem->is_alternative,
-                    'original_medicine_id' => $offerItem->is_alternative ? $offerItem->medicine_id : null,
+                    'is_alternative' => $isAlternative,
+                    'original_medicine_id' => $isAlternative ? $offerItem->medicine_id : null,
                     'batch_number' => null,
                     'expiry_date' => $offerItem->expiration_date,
                     'item_status' => 'reserved',
                     'source' => OrderSourceType::Manual,
+                    'metadata' => array_filter([
+                        'alternative_description' => $offerItem->alternative_description,
+                        'suggested_alternative_id' => $offerItem->suggested_alternative_id,
+                        'pharmacist_notes' => $offerItem->pharmacist_notes,
+                    ], fn ($v) => $v !== null && $v !== ''),
                 ]);
+            }
 
-                // Update offer status
-                $offer->update(['status' => 'accepted_partially']);
+            if ($order->orderItems()->count() === 0) {
+                throw ValidationException::withMessages([
+                    'selections' => ['يجب اختيار صنف متوفر واحد على الأقل لتأكيد الطلب.'],
+                ]);
+            }
+
+            foreach ($selectedCountPerOffer as $offerId => $selectedCount) {
+                $offerModel = PharmacyOffer::withCount(['items as available_items_count' => function ($q) {
+                    $q->where('availability_status', '!=', OfferItemAvailability::Unavailable->value);
+                }])->find($offerId);
+
+                if ($offerModel) {
+                    $isFullOffer = count($distinctPharmacyIds) === 1
+                        && $selectedCount >= max(1, (int) $offerModel->available_items_count);
+                    $offerModel->update([
+                        'status' => $isFullOffer
+                            ? PharmacyOfferStatus::AcceptedFully
+                            : PharmacyOfferStatus::AcceptedPartially,
+                    ]);
+                }
+            }
+
+            // Close competing unselected submitted offers so they no longer block or trigger comparison bids
+            if (! empty($selectedCountPerOffer)) {
+                PharmacyOffer::where('order_id', $order->id)
+                    ->where('status', PharmacyOfferStatus::Submitted->value)
+                    ->whereNotIn('id', array_keys($selectedCountPerOffer))
+                    ->update(['status' => PharmacyOfferStatus::Rejected->value]);
             }
 
             // Calculate server-side delivery fee breakdown based on distinct pickup stops

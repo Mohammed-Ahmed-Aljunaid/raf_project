@@ -12,9 +12,13 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * Order Audit resource.
  *
  * @property int $id
- * @property string $event
- * @property array|null $old_values
- * @property array|null $new_values
+ * @property int|null $user_id
+ * @property string|null $actor_role
+ * @property string $action
+ * @property string|null $from_status
+ * @property string|null $to_status
+ * @property string|null $description
+ * @property array|null $changes
  * @property Carbon|null $created_at
  */
 class OrderAuditResource extends JsonResource
@@ -29,9 +33,13 @@ class OrderAuditResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'event' => $this->event,
-            'old_values' => $this->old_values,
-            'new_values' => $this->new_values,
+            'user_id' => $this->user_id,
+            'actor_role' => $this->actor_role,
+            'action' => $this->action,
+            'from_status' => $this->from_status,
+            'to_status' => $this->to_status,
+            'description' => $this->description,
+            'changes' => $this->changes,
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

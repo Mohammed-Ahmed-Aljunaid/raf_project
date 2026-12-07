@@ -28,11 +28,16 @@ class CompletePharmacyPickupAction
     public function execute(DeliveryTaskPickup $pickup, ?string $handoverCode = null): DeliveryTaskPickup
     {
         return DB::transaction(function () use ($pickup, $handoverCode) {
-            // Optional verification code check if configured
-            if ($pickup->handover_verification_code && $handoverCode !== null) {
-                if ($pickup->handover_verification_code !== $handoverCode) {
+            // Mandatory verification code check whenever stop has a configured handover code
+            if (! empty($pickup->handover_verification_code)) {
+                $providedCode = trim((string) ($handoverCode ?? ''));
+                if ($providedCode === '' || (string) $pickup->handover_verification_code !== $providedCode) {
                     throw ValidationException::withMessages([
-                        'handover_code' => ['رمز استلام الصيدلية غير صحيح.'],
+                        'handover_code' => [
+                            $providedCode === ''
+                                ? 'رمز استلام الصيدلية (Handover PIN) مطلوب لإتمام الاستلام.'
+                                : 'رمز استلام الصيدلية غير صحيح.',
+                        ],
                     ]);
                 }
             }
@@ -45,7 +50,7 @@ class CompletePharmacyPickupAction
 
             $task = $pickup->deliveryTask;
             $order = $task->order;
-            $pharmacyName = $pickup->pharmacy?->pharmacy_name ?? $pickup->pharmacy?->name ?? 'الصيدلية';
+            $pharmacyName = $pickup->pharmacy?->name ?? 'الصيدلية';
 
             // Transition items for this specific pharmacy to picked_up custody
             if ($order) {
@@ -59,8 +64,11 @@ class CompletePharmacyPickupAction
                 ->where('status', '!=', 'completed')
                 ->count();
 
+            $driverUserId = $task->deliveryEmployee?->user_id;
+
             if ($pendingStops === 0) {
                 // All pharmacy pickups done! Delivery captain is now heading to customer
+                $previousStatus = $order?->status?->value;
                 $task->update([
                     'status' => DeliveryTaskStatus::OutForDelivery,
                     'pickup_completed_at' => now(),
@@ -75,9 +83,13 @@ class CompletePharmacyPickupAction
 
                     \App\Models\OrderAudit::create([
                         'order_id' => $order->id,
+                        'user_id' => $driverUserId,
+                        'actor_role' => 'driver',
                         'action' => 'driver_out_for_delivery',
+                        'from_status' => $previousStatus,
+                        'to_status' => OrderStatus::OutForDelivery->value,
                         'description' => 'اكتملت جميع محطات الاستلام وانطلق السائق لتسليم الطلب للعميل.',
-                        'metadata' => [
+                        'changes' => [
                             'task_id' => $task->id,
                             'delivery_employee_id' => $task->delivery_employee_id,
                         ],
@@ -93,9 +105,13 @@ class CompletePharmacyPickupAction
                 if ($order) {
                     \App\Models\OrderAudit::create([
                         'order_id' => $order->id,
+                        'user_id' => $driverUserId,
+                        'actor_role' => 'driver',
                         'action' => 'driver_pickup_completed_stop',
+                        'from_status' => $order->status?->value,
+                        'to_status' => $order->status?->value,
                         'description' => "تم استلام الأدوية من محطة ({$pharmacyName}) وبانتظار استكمال باقي المحطات.",
-                        'metadata' => [
+                        'changes' => [
                             'task_id' => $task->id,
                             'pickup_id' => $pickup->id,
                             'pharmacy_id' => $pickup->pharmacy_id,

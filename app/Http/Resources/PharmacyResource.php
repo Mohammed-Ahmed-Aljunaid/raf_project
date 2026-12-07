@@ -46,8 +46,10 @@ final class PharmacyResource extends JsonResource
             // Networks
             'insurance_networks' => $this->insurance_networks,
 
-            // Status
+            // Status & Operations
             'status' => $this->status instanceof PharmacyStatus ? $this->status->value : $this->status,
+            'order_acceptance' => (bool) ($this->order_acceptance ?? true),
+            'working_hours' => $this->working_hours,
 
             // Phone verification flag & timestamp
             'phone_verified' => $this->isPhoneVerified(),

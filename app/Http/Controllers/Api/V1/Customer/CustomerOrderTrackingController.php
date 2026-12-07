@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Customer;
 
+use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Support\ApiResponse;
+use App\Support\GoogleMapsRouteHelper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -38,20 +40,27 @@ class CustomerOrderTrackingController extends Controller
 
         $activeTask = $order->deliveryTasks->last();
 
-        // 1. تجهيز إحداثيات عنوان العميل وضمان وجودها
+        // 1. تجهيز إحداثيات عنوان العميل الحقيقية فقط (بدون أي إحداثيات وهمية عند الغياب)
         $addressData = $order->delivery_address_snapshot ?? [];
-        $custLat = $order->address_latitude ? (float) $order->address_latitude : ($addressData['latitude'] ?? null);
-        $custLng = $order->address_longitude ? (float) $order->address_longitude : ($addressData['longitude'] ?? null);
-
-        // إحداثيات افتراضية معتمدة داخل صنعاء عند عدم التحديد المسبق
-        $custLat = $custLat ? (float) $custLat : 15.354890;
-        $custLng = $custLng ? (float) $custLng : 44.208120;
+        $custLat = GoogleMapsRouteHelper::parseCoordinate($order->address_latitude ?? ($addressData['latitude'] ?? null));
+        $custLng = GoogleMapsRouteHelper::parseCoordinate($order->address_longitude ?? ($addressData['longitude'] ?? null));
         $addressData['latitude'] = $custLat;
         $addressData['longitude'] = $custLng;
 
         $driverData = null;
         $pickupsData = [];
-        $currentStepText = 'بانتظار تأكيد عروض الصيدليات';
+        $hasOffers = $order->pharmacyOffers()->exists();
+        $currentStepText = match ($order->status) {
+            OrderStatus::Pending => $hasOffers
+                ? 'وصلت عروض أسعار الصيدليات وهي متاحة الآن للمقارنة والاعتماد'
+                : 'بانتظار تقديم عروض الأسعار من الصيدليات',
+            OrderStatus::Confirmed => 'تم اعتماد العرض وحجز الأدوية، وبانتظار تحرك كابتن التوصيل',
+            OrderStatus::Processing => 'جاري تجهيز الطرد الدوائي بالصيدلية',
+            OrderStatus::OutForDelivery => 'الأدوية في عهدة الكابتن وفي الطريق إليك الآن',
+            OrderStatus::Delivered, OrderStatus::Completed => 'تم تسليم الطلب بنجاح',
+            OrderStatus::Cancelled, OrderStatus::Failed => 'تم إلغاء الطلب',
+            default => 'قيد المتابعة والمعالجة',
+        };
 
         if ($activeTask) {
             $driverLiveLocation = Cache::get("delivery_task:{$activeTask->id}:driver_location");
@@ -59,53 +68,36 @@ class CustomerOrderTrackingController extends Controller
                 $driverLiveLocation = $activeTask->delivery_location['driver_live_location'];
             }
 
-            // 2. تجميع نقاط ومسارات الصيدليات مع الإحداثيات الجغرافية الكاملة
-            $pickupsData = $activeTask->pickups->map(function ($p, $idx) use ($custLat, $custLng) {
-                $pharmacy = $p->pharmacy;
-                $lat = $pharmacy?->latitude ? (float) $pharmacy->latitude : (15.362000 + ($idx * 0.007));
-                $lng = $pharmacy?->longitude ? (float) $pharmacy->longitude : (44.198000 + ($idx * 0.005));
-
-                return [
-                    'stop_sequence' => $p->stop_sequence ?? ($idx + 1),
-                    'pharmacy_id' => $p->pharmacy_id,
-                    'pharmacy_name' => $pharmacy?->name ?? 'صيدلية معتمدة',
-                    'district' => $pharmacy?->district ?? 'صنعاء',
-                    'address' => $pharmacy?->address ?? 'شارع الزبيري',
-                    'phone' => $pharmacy?->phone ?? '771234567',
-                    'latitude' => $lat,
-                    'longitude' => $lng,
-                    'status' => $p->status ?? 'pending',
-                    'completed_at' => $p->completed_at?->toIso8601String(),
-                    'google_maps_pin_url' => "https://maps.google.com/?q={$lat},{$lng}",
-                ];
+            // 2. تجميع محطات الصيدليات بالإحداثيات الحقيقية المسجلة لها فقط
+            $pickupsData = $activeTask->pickups->map(function ($p, $idx) {
+                return $this->formatPickupStop(
+                    pharmacy: $p->pharmacy,
+                    stopSequence: (int) ($p->stop_sequence ?? ($idx + 1)),
+                    pharmacyId: (int) $p->pharmacy_id,
+                    status: (string) ($p->status ?? 'pending'),
+                    completedAt: $p->completed_at?->toIso8601String(),
+                );
             })->values()->toArray();
 
-            // 3. تجهيز بيانات وموقع كابتن التوصيل اللحظي
+            // 3. تجهيز بيانات كابتن التوصيل الحقيقي وموقعه المباشر من GPS فقط
             $employee = $activeTask->deliveryEmployee;
             if ($employee) {
-                $driverLat = $driverLiveLocation['latitude'] ?? null;
-                $driverLng = $driverLiveLocation['longitude'] ?? null;
-
-                // في حال عدم توفر GPS لحظي للسائق، نحدد موقعه قريباً من أول صيدلية
-                if (! $driverLat && ! empty($pickupsData)) {
-                    $driverLat = $pickupsData[0]['latitude'] - 0.004;
-                    $driverLng = $pickupsData[0]['longitude'] - 0.003;
-                } elseif (! $driverLat) {
-                    $driverLat = $custLat - 0.010;
-                    $driverLng = $custLng - 0.008;
-                }
+                $driverLat = GoogleMapsRouteHelper::parseCoordinate($driverLiveLocation['latitude'] ?? null);
+                $driverLng = GoogleMapsRouteHelper::parseCoordinate($driverLiveLocation['longitude'] ?? null);
+                $hasLiveLocation = $driverLat !== null && $driverLng !== null;
 
                 $driverData = [
                     'name' => $employee->name,
                     'phone' => $employee->phone,
                     'vehicle_type' => $employee->vehicle_type ?? 'دراجة نارية',
                     'vehicle_plate' => $employee->vehicle_plate,
-                    'current_latitude' => (float) $driverLat,
-                    'current_longitude' => (float) $driverLng,
-                    'heading' => $driverLiveLocation['heading'] ?? 45.0,
-                    'speed' => $driverLiveLocation['speed'] ?? 25.0,
-                    'last_update' => $driverLiveLocation['updated_at'] ?? now()->toIso8601String(),
-                    'google_maps_pin_url' => "https://maps.google.com/?q={$driverLat},{$driverLng}",
+                    'has_live_location' => $hasLiveLocation,
+                    'current_latitude' => $driverLat,
+                    'current_longitude' => $driverLng,
+                    'heading' => isset($driverLiveLocation['heading']) ? (float) $driverLiveLocation['heading'] : null,
+                    'speed' => isset($driverLiveLocation['speed']) ? (float) $driverLiveLocation['speed'] : null,
+                    'last_update' => $driverLiveLocation['updated_at'] ?? null,
+                    'google_maps_pin_url' => GoogleMapsRouteHelper::buildPinUrl($driverLat, $driverLng),
                 ];
             }
 
@@ -119,8 +111,7 @@ class CustomerOrderTrackingController extends Controller
             };
         }
 
-        // إذا كانت قائمة محطات الصيدليات فارغة (سواء لم تُنشأ مهمة التوصيل بعد أو في مرحلة التجهيز)
-        // يتم استخراج الصيدليات المسند إليها أصناف الطلب لضمان ظهور مسارها على الخريطة
+        // إذا لم تُسجل محطات استلام بعد، نستخرج الصيدليات الفعلية من أصناف الطلب بدون بيانات وهمية
         if (empty($pickupsData)) {
             $pharmacyGroups = $order->orderItems
                 ->filter(fn ($it) => ! empty($it->pharmacy_id))
@@ -131,57 +122,26 @@ class CustomerOrderTrackingController extends Controller
                 $firstIt = $items->first();
                 $pharm = $firstIt?->pharmacy ?? \App\Models\Pharmacy::find($pId);
                 if ($pharm) {
-                    $lat = $pharm->latitude ? (float) $pharm->latitude : (15.362000 + ($idx * 0.007));
-                    $lng = $pharm->longitude ? (float) $pharm->longitude : (44.198000 + ($idx * 0.005));
-
-                    $pickupsData[] = [
-                        'stop_sequence' => $idx + 1,
-                        'pharmacy_id' => $pharm->id,
-                        'pharmacy_name' => $pharm->name,
-                        'district' => $pharm->district ?? 'صنعاء',
-                        'address' => $pharm->address ?? 'صنعاء',
-                        'phone' => $pharm->phone ?? '770000000',
-                        'latitude' => $lat,
-                        'longitude' => $lng,
-                        'status' => 'pending',
-                        'completed_at' => null,
-                        'google_maps_pin_url' => "https://maps.google.com/?q={$lat},{$lng}",
-                    ];
+                    $pickupsData[] = $this->formatPickupStop(
+                        pharmacy: $pharm,
+                        stopSequence: $idx + 1,
+                        pharmacyId: (int) $pharm->id,
+                        status: 'pending',
+                        completedAt: null,
+                    );
                     $idx++;
                 }
             }
-
-            if (! $driverData && ! empty($pickupsData)) {
-                $firstP = $pickupsData[0];
-                $driverLat = $firstP['latitude'] - 0.004;
-                $driverLng = $firstP['longitude'] - 0.003;
-                $driverData = [
-                    'name' => 'كابتن رَف الميداني',
-                    'phone' => '770000000',
-                    'vehicle_type' => 'دراجة نارية',
-                    'vehicle_plate' => 'صنعاء 1234',
-                    'current_latitude' => (float) $driverLat,
-                    'current_longitude' => (float) $driverLng,
-                    'heading' => 45.0,
-                    'speed' => 20.0,
-                    'last_update' => now()->toIso8601String(),
-                    'google_maps_pin_url' => "https://maps.google.com/?q={$driverLat},{$driverLng}",
-                ];
-            }
         }
 
-        // 4. توليد رابط خرائط Google المتعدد الشامل (Origin -> Pharmacies -> Customer)
-        $googleMapsRouteUrl = null;
-        if ($driverData && ! empty($driverData['current_latitude']) && $custLat && $custLng) {
-            $origin = "{$driverData['current_latitude']},{$driverData['current_longitude']}";
-            $dest = "{$custLat},{$custLng}";
-            $waypoints = collect($pickupsData)->map(fn ($p) => "{$p['latitude']},{$p['longitude']}")->implode('|');
-
-            $googleMapsRouteUrl = "https://www.google.com/maps/dir/?api=1&origin={$origin}&destination={$dest}";
-            if (! empty($waypoints)) {
-                $googleMapsRouteUrl .= "&waypoints={$waypoints}";
-            }
-        }
+        // 4. بناء رابط المسار متعدد المحطات في خرائط Google الحقيقية من الإحداثيات المتاحة فعلياً
+        $googleMapsRouteUrl = GoogleMapsRouteHelper::buildRouteUrl(
+            driverLat: $driverData['current_latitude'] ?? null,
+            driverLng: $driverData['current_longitude'] ?? null,
+            pickupStops: $pickupsData,
+            destLat: $custLat,
+            destLng: $custLng,
+        );
 
         // 5. تجميع تفاصيل كافة الأدوية المعتمدة بالأسعار والكميات والصيدليات المسندة
         $itemsData = $order->orderItems->map(function ($it) {
@@ -218,10 +178,40 @@ class CustomerOrderTrackingController extends Controller
             'driver' => $driverData,
             'pickup_stops' => $pickupsData,
             'google_maps_route_url' => $googleMapsRouteUrl,
-            'customer_maps_pin_url' => "https://maps.google.com/?q={$custLat},{$custLng}",
+            'customer_maps_pin_url' => GoogleMapsRouteHelper::buildPinUrl($custLat, $custLng),
             'items_count' => $order->orderItems->count(),
             'items' => $itemsData,
             'total_amount' => (float) $order->total_amount,
         ], 'تم جلب بيانات تتبع الطلب بنجاح.');
+    }
+
+    /**
+     * تنسيق بيانات محطة صيدلية واحدة باستخدام إحداثياتها الحقيقية فقط.
+     *
+     * @return array<string, mixed>
+     */
+    private function formatPickupStop(
+        mixed $pharmacy,
+        int $stopSequence,
+        int $pharmacyId,
+        string $status,
+        ?string $completedAt,
+    ): array {
+        $lat = GoogleMapsRouteHelper::parseCoordinate($pharmacy?->latitude);
+        $lng = GoogleMapsRouteHelper::parseCoordinate($pharmacy?->longitude);
+
+        return [
+            'stop_sequence' => $stopSequence,
+            'pharmacy_id' => $pharmacyId,
+            'pharmacy_name' => $pharmacy?->name ?? 'صيدلية معتمدة',
+            'district' => $pharmacy?->district,
+            'address' => $pharmacy?->address,
+            'phone' => $pharmacy?->phone,
+            'latitude' => $lat,
+            'longitude' => $lng,
+            'status' => $status,
+            'completed_at' => $completedAt,
+            'google_maps_pin_url' => GoogleMapsRouteHelper::buildPinUrl($lat, $lng),
+        ];
     }
 }

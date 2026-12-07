@@ -51,7 +51,7 @@ class DeliveryTaskController extends Controller
             return ApiResponse::error('حساب الموظف غير مسجل كسائق توصيل.', null, 403);
         }
 
-        $tasks = DeliveryTask::with(['order.customer', 'pickups.pharmacy', 'taskMedicines.orderItem'])
+        $tasks = DeliveryTask::with(['order.customer', 'order.payments', 'pickups.pharmacy', 'taskMedicines.orderItem.pharmacy'])
             ->where('delivery_employee_id', $employee->id)
             ->latest()
             ->paginate((int) $request->input('per_page', 15));
@@ -92,9 +92,10 @@ class DeliveryTaskController extends Controller
     {
         $deliveryTask = DeliveryTask::with([
             'order.customer',
+            'order.payments',
             'deliveryEmployee.user',
             'pickups.pharmacy',
-            'taskMedicines.orderItem',
+            'taskMedicines.orderItem.pharmacy',
         ])->findOrFail($id);
 
         $user = $request->user();

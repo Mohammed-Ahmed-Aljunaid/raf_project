@@ -67,12 +67,16 @@ class MedicineController extends Controller
     }
 
     /**
-     * Display the specified medicine.
+     * Display the specified medicine along with its real available dosage forms and therapeutic alternatives.
      *
      * GET /api/v1/medicines/{medicine}
      */
     public function show(Medicine $medicine): MedicineResource
     {
+        $related = $this->searchService->getRelatedVariantsAndAlternatives($medicine);
+        $medicine->setAttribute('available_forms_payload', $related['available_forms']);
+        $medicine->setAttribute('alternatives_payload', $related['alternatives']);
+
         return new MedicineResource($medicine);
     }
 

@@ -1,0 +1,413 @@
+/* ==========================================================================
+   منصة رَف (RAF) - نظام تصميم لوحة التحكم الإدارية (UI/UX Pro Max Medical)
+   + هندسة التمرير المستقل (Dual Independent Scrollbars for RTL Dashboard)
+   ========================================================================== */
+
+:root {
+    --raf-teal-50: #f0fdfa;
+    --raf-teal-100: #ccfbf1;
+    --raf-teal-500: #14b8a6;
+    --raf-teal-600: #0d9488;
+    --raf-teal-700: #0f766e;
+    --raf-slate-50: #f8fafc;
+    --raf-slate-100: #f1f5f9;
+    --raf-slate-200: #e2e8f0;
+    --raf-slate-600: #475569;
+    --raf-slate-800: #1e293b;
+    --raf-slate-900: #0f172a;
+    --raf-surface-canvas: #f3f7f6;
+    --raf-surface-card: #ffffff;
+    --raf-surface-sidebar: #ffffff;
+    --raf-border-subtle: rgba(15, 23, 42, 0.08);
+    --raf-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+    --raf-shadow-card-hover: 0 4px 12px rgba(13, 148, 136, 0.08), 0 14px 28px -14px rgba(15, 23, 42, 0.14);
+    --raf-scroll-thumb: #64748b;
+    --raf-scroll-thumb-hover: #0f766e;
+    --raf-scroll-track: rgba(226, 232, 240, 0.55);
+}
+
+html.dark {
+    --raf-surface-canvas: #0b1120;
+    --raf-surface-card: #111827;
+    --raf-surface-sidebar: #0f172a;
+    --raf-border-subtle: rgba(255, 255, 255, 0.08);
+    --raf-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.25), 0 10px 24px -12px rgba(0, 0, 0, 0.45);
+    --raf-shadow-card-hover: 0 6px 18px rgba(20, 184, 166, 0.12), 0 14px 30px -14px rgba(0, 0, 0, 0.65);
+    --raf-scroll-thumb: #94a3b8;
+    --raf-scroll-thumb-hover: #2dd4bf;
+    --raf-scroll-track: rgba(15, 23, 42, 0.7);
+}
+
+/* ==========================================================================
+   1. هندسة التمرير المستقل على سطح المكتب (Desktop RTL >= 1024px)
+   - شريط تمرير "لوحة البيانات" (.fi-main-ctn) -> أقصى اليسار (LEFT)
+   - شريط تمرير "القائمة الجانبية" (.fi-sidebar-nav) -> أقصى اليمين (RIGHT)
+   - إزالة الالتصاق والازدواجية في الخط الفاصل بين القائمتين تماماً
+   ========================================================================== */
+
+@media (min-width: 1024px) {
+    /* قفل التمرير الخارجي للجذر عند وجود .fi-layout فقط (مع إبقاء صفحة الدخول مرنة) */
+    html:has(.fi-layout),
+    body:has(.fi-layout) {
+        height: 100vh;
+        overflow: hidden;
+    }
+
+    .fi-layout {
+        height: 100vh;
+        min-height: 100vh;
+        overflow: hidden;
+    }
+
+    /* لوحة البيانات (يسار الشاشة في RTL): مسار تمرير مستقل وشريط التمرير على اليسار */
+    .fi-main-ctn {
+        width: auto;
+        max-width: 100%;
+        height: 100vh;
+        min-width: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior-y: contain;
+        scrollbar-gutter: stable;
+        direction: rtl;
+        scrollbar-width: thin;
+        scrollbar-color: var(--raf-scroll-thumb) var(--raf-scroll-track);
+    }
+
+    .fi-main {
+        height: auto;
+        flex: 1 0 auto;
+        padding-bottom: 2.5rem;
+    }
+
+    /* القائمة الجانبية (يمين الشاشة في RTL): شريط التمرير على أقصى اليمين (خارجي) بعيداً عن خط الفصل */
+    .fi-sidebar {
+        height: 100vh;
+        max-height: 100vh;
+        overflow: hidden;
+    }
+
+    html[dir='rtl'] .fi-sidebar-nav {
+        direction: ltr;
+        overflow-y: auto;
+        overflow-x: hidden;
+        overscroll-behavior-y: contain;
+        scrollbar-gutter: stable;
+        scrollbar-width: thin;
+        scrollbar-color: var(--raf-scroll-thumb) var(--raf-scroll-track);
+        padding-inline: 0.75rem;
+    }
+
+    html[dir='rtl'] .fi-sidebar.fi-sidebar-open .fi-sidebar-nav {
+        padding-inline: 1rem 1.25rem;
+    }
+
+    /* إعادة اتجاه العناصر داخل القائمة الجانبية للعربية RTL بالكامل */
+    html[dir='rtl'] .fi-sidebar-nav > * {
+        direction: rtl;
+    }
+}
+
+/* تنسيق شريط التمرير الموحد للجداول والحاويات القابلة للتمرير */
+.fi-ta-content,
+.fi-sidebar-nav,
+.fi-main-ctn {
+    scrollbar-width: thin;
+    scrollbar-color: var(--raf-scroll-thumb) var(--raf-scroll-track);
+}
+
+/* Fallback للمتصفحات التي لا تدعم scrollbar-color بالكامل */
+@supports not (scrollbar-color: auto) {
+    .fi-main-ctn,
+    .fi-sidebar-nav,
+    .fi-ta-content {
+        scrollbar-width: auto;
+    }
+
+    .fi-main-ctn::-webkit-scrollbar,
+    .fi-sidebar-nav::-webkit-scrollbar,
+    .fi-ta-content::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+
+    .fi-main-ctn::-webkit-scrollbar-track,
+    .fi-sidebar-nav::-webkit-scrollbar-track,
+    .fi-ta-content::-webkit-scrollbar-track {
+        background: var(--raf-scroll-track);
+    }
+
+    .fi-main-ctn::-webkit-scrollbar-thumb,
+    .fi-sidebar-nav::-webkit-scrollbar-thumb,
+    .fi-ta-content::-webkit-scrollbar-thumb {
+        background: var(--raf-scroll-thumb);
+        border-radius: 9999px;
+    }
+
+    .fi-main-ctn::-webkit-scrollbar-thumb:hover,
+    .fi-sidebar-nav::-webkit-scrollbar-thumb:hover,
+    .fi-ta-content::-webkit-scrollbar-thumb:hover {
+        background: var(--raf-scroll-thumb-hover);
+    }
+}
+
+/* ==========================================================================
+   2. العلامة التجارية والشعار الطبي (Brand Logo Lockup)
+   ========================================================================== */
+
+.raf-brand-lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    line-height: 1.15;
+}
+
+.raf-brand-mark {
+    display: inline-flex;
+    flex-shrink: 0;
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: 0.7rem;
+    box-shadow: 0 6px 14px -4px rgba(13, 148, 136, 0.38);
+}
+
+.raf-brand-mark svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+.raf-brand-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+}
+
+.raf-brand-title {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+}
+
+.raf-brand-subtitle {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #0d9488;
+    white-space: nowrap;
+}
+
+html.dark .raf-brand-title {
+    color: #f8fafc;
+}
+
+html.dark .raf-brand-subtitle {
+    color: #2dd4bf;
+}
+
+/* ==========================================================================
+   3. خلفية المنصة الطبية والشريط العلوي والقائمة الجانبية
+   ========================================================================== */
+
+body.fi-body {
+    background-color: var(--raf-surface-canvas);
+    background-image: radial-gradient(circle at 12% 0%, rgba(13, 148, 136, 0.065), transparent 36%),
+                      radial-gradient(circle at 88% 100%, rgba(20, 184, 166, 0.045), transparent 32%);
+    background-attachment: fixed;
+}
+
+html.dark body.fi-body {
+    background-image: radial-gradient(circle at 12% 0%, rgba(20, 184, 166, 0.09), transparent 36%),
+                      radial-gradient(circle at 88% 100%, rgba(13, 148, 136, 0.06), transparent 32%);
+}
+
+/* القائمة الجانبية */
+.fi-sidebar {
+    background-color: var(--raf-surface-sidebar);
+    border-inline-end: 1px solid var(--raf-border-subtle);
+    box-shadow: 0 0 24px -12px rgba(15, 23, 42, 0.08);
+}
+
+.fi-sidebar-header {
+    background-color: var(--raf-surface-sidebar) !important;
+    border-bottom: 1px solid var(--raf-border-subtle);
+    box-shadow: none !important;
+}
+
+.fi-sidebar-group-button {
+    padding-block: 0.45rem;
+    border-radius: 0.65rem;
+}
+
+.fi-sidebar-group-label {
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    color: #64748b !important;
+    letter-spacing: 0.01em;
+}
+
+html.dark .fi-sidebar-group-label {
+    color: #94a3b8 !important;
+}
+
+.fi-sidebar-item-button {
+    border-radius: 0.75rem !important;
+    padding-block: 0.56rem !important;
+    padding-inline: 0.75rem !important;
+    transition: background-color 160ms ease, color 160ms ease, transform 160ms ease, box-shadow 160ms ease !important;
+}
+
+.fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-button:hover {
+    background-color: rgba(13, 148, 136, 0.07) !important;
+    transform: translateX(-2px);
+}
+
+html[dir='ltr'] .fi-sidebar-item:not(.fi-active) > .fi-sidebar-item-button:hover {
+    transform: translateX(2px);
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-button {
+    background: linear-gradient(270deg, rgba(13, 148, 136, 0.14) 0%, rgba(13, 148, 136, 0.05) 100%) !important;
+    box-shadow: inset -3px 0 0 #0d9488;
+    font-weight: 700;
+}
+
+html.dark .fi-sidebar-item.fi-active > .fi-sidebar-item-button {
+    background: linear-gradient(270deg, rgba(45, 212, 191, 0.18) 0%, rgba(13, 148, 136, 0.06) 100%) !important;
+    box-shadow: inset -3px 0 0 #2dd4bf;
+}
+
+/* الشريط العلوي الزجاجي (Sticky Glass Topbar) */
+.fi-topbar > nav {
+    background-color: rgba(255, 255, 255, 0.88) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--raf-border-subtle);
+    box-shadow: 0 2px 12px -6px rgba(15, 23, 42, 0.08) !important;
+}
+
+html.dark .fi-topbar > nav {
+    background-color: rgba(15, 23, 42, 0.86) !important;
+    box-shadow: 0 2px 12px -6px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* ==========================================================================
+   4. تحسين بطاقات الإحصائيات والرسوم البيانية والجداول والنماذج
+   ========================================================================== */
+
+.fi-header-heading {
+    font-weight: 800 !important;
+    letter-spacing: -0.015em;
+}
+
+.fi-wi-stats-overview-stat {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--raf-surface-card) !important;
+    border-radius: 1rem !important;
+    border: 1px solid var(--raf-border-subtle) !important;
+    box-shadow: var(--raf-shadow-card) !important;
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.fi-wi-stats-overview-stat::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #0d9488, #14b8a6, #38bdf8);
+    opacity: 0.72;
+}
+
+.fi-wi-stats-overview-stat:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--raf-shadow-card-hover) !important;
+    border-color: rgba(13, 148, 136, 0.28) !important;
+}
+
+.fi-wi-stats-overview-stat-value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 800 !important;
+}
+
+.fi-section,
+.fi-wi-chart .fi-section,
+.fi-ta-ctn,
+.fi-fo-tabs {
+    background-color: var(--raf-surface-card) !important;
+    border-radius: 1rem !important;
+    border: 1px solid var(--raf-border-subtle) !important;
+    box-shadow: var(--raf-shadow-card) !important;
+}
+
+/* تحسين جدول البيانات والهيدر وصفوف الجدول */
+.fi-ta-header-ctn {
+    border-bottom: 1px solid var(--raf-border-subtle);
+}
+
+.fi-ta-table thead {
+    background-color: rgba(248, 250, 252, 0.9) !important;
+}
+
+html.dark .fi-ta-table thead {
+    background-color: rgba(30, 41, 59, 0.72) !important;
+}
+
+.fi-ta-table thead th span {
+    font-weight: 700 !important;
+    font-size: 0.8rem;
+}
+
+.fi-ta-row {
+    transition: background-color 140ms ease;
+}
+
+.fi-ta-row:hover {
+    background-color: rgba(13, 148, 136, 0.045) !important;
+}
+
+html.dark .fi-ta-row:hover {
+    background-color: rgba(45, 212, 191, 0.06) !important;
+}
+
+/* تحسين حقول الإدخال والأزرار الأساسية */
+.fi-input-wrp {
+    border-radius: 0.7rem !important;
+    transition: box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.fi-btn-color-primary {
+    border-radius: 0.7rem !important;
+    box-shadow: 0 4px 12px -3px rgba(13, 148, 136, 0.35);
+    transition: transform 150ms ease, box-shadow 150ms ease, filter 150ms ease;
+}
+
+.fi-btn-color-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px -4px rgba(13, 148, 136, 0.42);
+}
+
+/* ==========================================================================
+   5. شاشة تسجيل الدخول (.fi-simple-main)
+   ========================================================================== */
+
+.fi-simple-layout {
+    background:
+        radial-gradient(circle at 20% 18%, rgba(20, 184, 166, 0.14), transparent 40%),
+        radial-gradient(circle at 82% 85%, rgba(14, 165, 233, 0.10), transparent 36%),
+        var(--raf-surface-canvas);
+}
+
+.fi-simple-main {
+    border-radius: 1.35rem !important;
+    border: 1px solid var(--raf-border-subtle) !important;
+    box-shadow: 0 20px 50px -20px rgba(15, 23, 42, 0.18) !important;
+}
+
+.fi-simple-header .fi-logo {
+    justify-content: center;
+    height: auto !important;
+    margin-bottom: 0.5rem;
+}

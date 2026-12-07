@@ -24,6 +24,7 @@ class SearchMedicinesRequest extends FormRequest
     {
         return [
             'query' => ['sometimes', 'string', 'max:255'],
+            'category' => ['sometimes', 'nullable', 'string', 'max:100'],
             'dosage_form' => ['sometimes', Rule::enum(DosageForm::class)],
             'manufacturer' => ['sometimes', 'string', 'max:255'],
             'active_ingredient' => ['sometimes', 'string', 'max:255'],

@@ -30,9 +30,12 @@ class ReadPrescriptionAnalyzeRequest extends FormRequest
     {
         return [
             'file_path' => ['required', 'string', function ($attribute, $value, $fail) {
-                // Check if the file exists in the temporary/prescriptions folder on the public disk.
-                if (! Storage::disk('public')->exists('temporary/prescriptions/'.basename($value))) {
-                    $fail('The file path is invalid.');
+                $filename = basename((string) $value);
+                $userId = $this->user()?->id;
+                $isOwnedFile = $userId !== null && str_starts_with($filename, "u{$userId}_");
+
+                if (! $isOwnedFile || ! Storage::disk('public')->exists('temporary/prescriptions/'.$filename)) {
+                    $fail('مسار ملف الوصفة غير صالح أو غير مصرح لك بالوصول إليه.');
                 }
             }],
             'expected_count' => ['nullable', 'integer', 'min:1'],

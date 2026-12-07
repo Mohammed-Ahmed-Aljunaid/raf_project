@@ -32,6 +32,7 @@ class ReFulfillOrderItemAction
         return DB::transaction(function () use ($order, $operationsStaff, $decision, $notes, $alternativePharmacyId, $targetItemId) {
             /** @var Order $lockedOrder */
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $fromStatus = $lockedOrder->status instanceof OrderStatus ? $lockedOrder->status->value : (string) $lockedOrder->status;
 
             match ($decision) {
                 'reassign_alternative_pharmacy' => $this->handleReassignPharmacy($lockedOrder, $alternativePharmacyId, $targetItemId, $notes),
@@ -40,13 +41,20 @@ class ReFulfillOrderItemAction
                 default => throw ValidationException::withMessages(['decision' => ['قرار إعادة التوفير غير معتمد.']]),
             };
 
+            $toStatus = $lockedOrder->status instanceof OrderStatus ? $lockedOrder->status->value : (string) $lockedOrder->status;
+
             // توثيق تدقيق في سجل الطلب
             OrderAudit::query()->create([
                 'order_id' => $lockedOrder->id,
                 'user_id' => $operationsStaff->id,
+                'actor_role' => 'operations',
                 'action' => 'restock_handled',
+                'from_status' => $fromStatus,
+                'to_status' => $toStatus,
                 'description' => "تمت معالجة إعادة توفير الدواء الناقص بواسطة غرفة العمليات: {$decision}",
                 'changes' => [
+                    'old_status' => $fromStatus,
+                    'new_status' => $toStatus,
                     'decision' => $decision,
                     'notes' => $notes,
                     'alternative_pharmacy_id' => $alternativePharmacyId,

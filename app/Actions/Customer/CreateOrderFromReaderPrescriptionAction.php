@@ -80,7 +80,7 @@ class CreateOrderFromReaderPrescriptionAction
             }
 
             // 5. إنشاء الطلب الأساسي مع لقطة العنوان المعتمد
-            $orderNumber = $this->generateOrderNumber();
+            $orderNumber = Order::generateNextOrderNumber();
             $order = $user->orders()->create([
                 'prescription_id' => $prescription->id,
                 'status' => OrderStatus::Pending->value,
@@ -119,7 +119,7 @@ class CreateOrderFromReaderPrescriptionAction
 
             // 6. ربط الوصفة بالطلب في جدول الربط المتعدد
             $order->prescriptions()->attach($prescription->id, [
-                'estimated_medicines' => json_encode(['count' => count($analysisResults['medications'] ?? [])]),
+                'estimated_medicines' => count($analysisResults['medications'] ?? []),
             ]);
 
             // 7. إنشاء عناصر الطلب مع حفظ نسب الثقة المنفصلة (البند ١٠)
@@ -127,6 +127,7 @@ class CreateOrderFromReaderPrescriptionAction
             foreach ($analysisResults['medications'] ?? [] as $medication) {
                 $orderItems[] = new OrderItem([
                     'prescription_id' => $prescription->id,
+                    'medicine_id' => ! empty($medication['matched_medicine_id']) ? (int) $medication['matched_medicine_id'] : null,
                     'medicine_name' => $medication['name'],
                     'concentration' => $medication['concentration'] ?? null,
                     'pharmaceutical_form' => $medication['form'] ?? null,
@@ -154,13 +155,5 @@ class CreateOrderFromReaderPrescriptionAction
 
             return $order;
         });
-    }
-
-    /**
-     * Generate a unique order number.
-     */
-    protected function generateOrderNumber(): string
-    {
-        return 'ORD-'.now()->timestamp.'-'.rand(1000, 9999);
     }
 }

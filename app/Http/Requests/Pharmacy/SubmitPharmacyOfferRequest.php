@@ -31,7 +31,8 @@ class SubmitPharmacyOfferRequest extends FormRequest
     {
         return [
             'items' => ['required', 'array', 'min:1'],
-            'items.*.medicine_id' => ['required', 'exists:medicines,id'],
+            'items.*.medicine_id' => ['required_without:items.*.medicine_name', 'nullable', 'integer', 'exists:medicines,id'],
+            'items.*.medicine_name' => ['required_without:items.*.medicine_id', 'nullable', 'string', 'max:255'],
             'items.*.availability_status' => ['required', 'string', 'in:available,partial,alternative,unavailable'],
             'items.*.available_quantity' => ['required', 'integer', 'min:0'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
@@ -43,6 +44,7 @@ class SubmitPharmacyOfferRequest extends FormRequest
             'items.*.insurance_coverage_amount' => ['nullable', 'numeric', 'min:0'],
             'items.*.customer_share_amount' => ['nullable', 'numeric', 'min:0'],
             'items.*.pharmacist_notes' => ['nullable', 'string', 'max:500'],
+            'prep_minutes' => ['nullable', 'integer', 'min:1', 'max:240'],
             'general_notes' => ['nullable', 'string', 'max:1000'],
         ];
     }

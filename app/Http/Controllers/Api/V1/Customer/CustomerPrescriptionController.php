@@ -19,11 +19,32 @@ use Illuminate\Support\Facades\Auth;
 class CustomerPrescriptionController extends Controller
 {
     /**
+     * Relations loaded to expose pharmacy replies and linked order progress cleanly without N+1 queries.
+     *
+     * @return array<string, \Closure>
+     */
+    private function prescriptionRelations(): array
+    {
+        $orderLoader = fn ($q) => $q->with([
+            'pharmacyOffers' => fn ($oq) => $oq->with(['pharmacy', 'items.medicine'])->latest(),
+            'orderItems',
+        ])->latest();
+
+        return [
+            'orders' => $orderLoader,
+            'directOrders' => $orderLoader,
+        ];
+    }
+
+    /**
      * Display a listing of the customer's prescriptions.
      */
     public function index(Request $request)
     {
-        $prescriptions = $request->user()->prescriptions()->latest()->get();
+        $prescriptions = $request->user()->prescriptions()
+            ->with($this->prescriptionRelations())
+            ->latest()
+            ->get();
 
         return PrescriptionResource::collection($prescriptions);
     }
@@ -40,52 +61,39 @@ class CustomerPrescriptionController extends Controller
         $user = $request->user();
         $prescription = $action->execute($request->all(), $user);
 
-        // 1. Resolve customer address for pharmacy dispatch
-        $addressId = $request->input('address_id');
-        if (! $addressId) {
-            $address = $user->customerAddresses()->where('is_default', true)->first()
-                ?? $user->customerAddresses()->latest()->first();
-            if (! $address) {
-                $address = $user->customerAddresses()->create([
-                    'label' => 'المنزل',
-                    'governorate' => $user->governorate ?? 'صنعاء',
-                    'city' => 'أمانة العاصمة',
-                    'district' => $user->district ?? 'حي الأصبحي',
-                    'street' => 'شارع رئيسي',
-                    'latitude' => 15.354890,
-                    'longitude' => 44.208120,
-                    'is_default' => true,
-                ]);
-            }
-            $addressId = $address->id;
-        }
+        // 1. Resolve customer address strictly from existing owned addresses (no fake coordinates/columns)
+        $addressId = $request->validated('address_id');
+        $address = $addressId
+            ? $user->customerAddresses()->find($addressId)
+            : ($user->customerAddresses()->where('is_default', true)->first()
+                ?? $user->customerAddresses()->latest()->first());
 
-        // 2. Create pending order to broadcast prescription to nearby pharmacies
+        // 2. Create pending order to broadcast prescription to nearby pharmacies when address exists
         $order = null;
-        if ($addressId) {
+        if ($address) {
             $notes = $request->input('notes') ?? 'طلب استعلام وقراءة روشتة طبية وتحديد أدويتها من الصيدليات المجاورة';
             $insuranceId = $request->boolean('is_insurance') ? $request->input('insurance_id') : null;
 
             $order = $orderAction->execute([
-                'address_id' => $addressId,
+                'address_id' => $address->id,
                 'prescription_id' => $prescription->id,
                 'customer_notes' => $notes,
                 'insurance_id' => $insuranceId,
                 'items' => [],
             ], $user);
 
-            try {
-                $order->prescriptions()->syncWithoutDetaching([$prescription->id]);
-            } catch (\Throwable $e) {}
+            $order->prescriptions()->syncWithoutDetaching([$prescription->id]);
         }
 
-        $resource = new PrescriptionResource($prescription);
+        $resource = new PrescriptionResource($prescription->fresh());
 
         return $resource->additional([
             'order_id' => $order?->id,
             'order_number' => $order?->order_number,
-            'message' => 'تم إرسال الروشتة إلى الصيدليات المعتمدة في منطقتك بنجاح، وبانتظار عروض الأسعار والتسعير.',
-        ]);
+            'message' => $order
+                ? 'تم إرسال الروشتة إلى الصيدليات المعتمدة في منطقتك بنجاح، وبانتظار عروض الأسعار والتسعير.'
+                : 'تم رفع وحفظ الوصفة الطبية بنجاح. يرجى إضافة عنوان توصيل لإرسالها إلى الصيدليات.',
+        ])->response()->setStatusCode(201);
     }
 
     /**
@@ -98,6 +106,8 @@ class CustomerPrescriptionController extends Controller
             403,
             'غير مصرح لك بالوصول إلى هذه الوصفة الطبية.'
         );
+
+        $prescription->loadMissing($this->prescriptionRelations());
 
         return new PrescriptionResource($prescription);
     }

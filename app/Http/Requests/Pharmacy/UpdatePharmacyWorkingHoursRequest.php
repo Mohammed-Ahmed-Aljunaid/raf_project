@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Pharmacy;
 
+use App\Models\Pharmacy;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -17,7 +18,7 @@ class UpdatePharmacyWorkingHoursRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        return $this->user() !== null && $this->user()->hasRole('pharmacy');
+        return $this->user() instanceof Pharmacy;
     }
 
     /**
@@ -28,19 +29,23 @@ class UpdatePharmacyWorkingHoursRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'working_hours' => ['sometimes', 'string'], // We'll store as JSON string, but validate as string (or you can use json rule if available)
+            'working_hours' => ['sometimes', 'array'],
             'order_acceptance' => ['sometimes', 'boolean'],
         ];
     }
 
     /**
      * Prepare the data for validation.
+     * Decodes a JSON string to array because Pharmacy casts working_hours as json/array.
      */
     protected function prepareForValidation(): void
     {
-        // If working_hours is an array, convert to JSON string
-        if ($this->has('working_hours') && is_array($this->input('working_hours'))) {
-            $this->merge(['working_hours' => json_encode($this->input('working_hours'))]);
+        $raw = $this->input('working_hours');
+        if (is_string($raw)) {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                $this->merge(['working_hours' => $decoded]);
+            }
         }
     }
 }

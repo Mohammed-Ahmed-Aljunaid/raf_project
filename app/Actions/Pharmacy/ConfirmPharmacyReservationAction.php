@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Actions\Pharmacy;
 
+use App\Enums\OrderStatus;
+use App\Enums\PharmacyOfferStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Pharmacy;
@@ -49,11 +51,22 @@ class ConfirmPharmacyReservationAction
                 ->where('pharmacy_id', $pharmacy->id)
                 ->get();
 
-            // Fallback 2: If no items found for this order, check if $orderId matched an offer whose real order has items
+            // Check if this pharmacy only has an unaccepted submitted quote first
+            $pharmacyOffer = PharmacyOffer::where('order_id', $order->id)
+                ->where('pharmacy_id', $pharmacy->id)
+                ->first();
+
             if ($items->isEmpty()) {
-                $offer = PharmacyOffer::where('pharmacy_id', $pharmacy->id)->find($orderId);
-                if ($offer && $offer->order_id && $offer->order_id !== $order->id) {
-                    $realOrder = Order::find($offer->order_id);
+                if ($pharmacyOffer && $pharmacyOffer->status === PharmacyOfferStatus::Submitted) {
+                    throw ValidationException::withMessages([
+                        'order' => ['لا يمكن تجهيز هذا الطرد حالياً لأن العرض ما زال بانتظار موافقة العميل واعتماده.'],
+                    ]);
+                }
+
+                // Fallback 2 (when request passed an offer ID instead of order ID on an already confirmed order)
+                $offerById = PharmacyOffer::where('pharmacy_id', $pharmacy->id)->find($orderId);
+                if ($offerById && $offerById->order_id && $offerById->order_id !== $order->id) {
+                    $realOrder = Order::find($offerById->order_id);
                     if ($realOrder) {
                         $realItems = OrderItem::where('order_id', $realOrder->id)
                             ->where('pharmacy_id', $pharmacy->id)
@@ -61,37 +74,14 @@ class ConfirmPharmacyReservationAction
                         if ($realItems->isNotEmpty()) {
                             $order = $realOrder;
                             $items = $realItems;
+                            $pharmacyOffer = $offerById;
                         }
                     }
                 }
             }
 
-            // Fallback 3: If still empty, check if pharmacy has an offer on this order and auto-assign pending items
             if ($items->isEmpty()) {
-                $offer = PharmacyOffer::where('order_id', $order->id)
-                    ->where('pharmacy_id', $pharmacy->id)
-                    ->first();
-                if ($offer) {
-                    $matchedItems = OrderItem::where('order_id', $order->id)
-                        ->where(function ($q) use ($pharmacy) {
-                            $q->whereNull('pharmacy_id')->orWhere('pharmacy_id', $pharmacy->id);
-                        })
-                        ->get();
-                    if ($matchedItems->isNotEmpty()) {
-                        OrderItem::whereIn('id', $matchedItems->pluck('id'))
-                            ->update(['pharmacy_id' => $pharmacy->id]);
-                        $items = OrderItem::where('order_id', $order->id)
-                            ->where('pharmacy_id', $pharmacy->id)
-                            ->get();
-                    }
-                }
-            }
-
-            if ($items->isEmpty()) {
-                $offer = PharmacyOffer::where('order_id', $order->id)
-                    ->where('pharmacy_id', $pharmacy->id)
-                    ->first();
-                if ($offer && $offer->status === 'submitted') {
+                if ($pharmacyOffer && $pharmacyOffer->status === PharmacyOfferStatus::Submitted) {
                     throw ValidationException::withMessages([
                         'order' => ['لا يمكن تجهيز هذا الطرد حالياً لأن العرض ما زال بانتظار موافقة العميل واعتماده.'],
                     ]);
@@ -112,7 +102,7 @@ class ConfirmPharmacyReservationAction
             PharmacyOffer::where('order_id', $order->id)
                 ->where('pharmacy_id', $pharmacy->id)
                 ->update([
-                    'status' => 'ready_for_pickup',
+                    'status' => PharmacyOfferStatus::ReadyForPickup->value,
                 ]);
 
             return [

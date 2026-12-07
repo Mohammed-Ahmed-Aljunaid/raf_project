@@ -27,15 +27,26 @@ class StoreCustomerComplaintRequest extends FormRequest
             $input = trim((string) $this->input('order_id'));
             $userId = $this->user()?->id ?? auth()->id();
 
-            // Support order ID, exact order_number, or partial number
-            $order = \App\Models\Order::query()
-                ->where('customer_id', $userId)
-                ->where(function ($q) use ($input) {
-                    $q->where('id', $input)
-                      ->orWhere('order_number', $input)
-                      ->orWhere('order_number', 'ORD-' . ltrim($input, 'ORD-#- '));
+            // Prioritize matching order_number (including zero-padded ORD-XXXX suffix) before falling back to numeric ID
+            $baseQuery = \App\Models\Order::query()->where('customer_id', $userId);
+            $normalizedSuffix = ltrim($input, 'ORD-#- ');
+            $paddedSuffix = ($normalizedSuffix !== '' && ctype_digit($normalizedSuffix))
+                ? str_pad($normalizedSuffix, 4, '0', STR_PAD_LEFT)
+                : null;
+
+            $order = (clone $baseQuery)
+                ->where(function ($q) use ($input, $normalizedSuffix, $paddedSuffix) {
+                    $q->where('order_number', $input)
+                      ->orWhere('order_number', 'ORD-' . $normalizedSuffix);
+                    if ($paddedSuffix !== null) {
+                        $q->orWhere('order_number', 'ORD-' . $paddedSuffix);
+                    }
                 })
                 ->first();
+
+            if (! $order && ctype_digit($input)) {
+                $order = (clone $baseQuery)->where('id', (int) $input)->first();
+            }
 
             if ($order) {
                 $this->merge(['order_id' => $order->id]);

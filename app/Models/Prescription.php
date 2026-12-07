@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\PrescriptionStatus;
+use App\Support\AssetUrl;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -110,12 +111,7 @@ class Prescription extends Model implements HasMedia
             $url = Storage::disk('public')->url($this->image_path);
         }
 
-        if ($url && function_exists('request') && request() && request()->header('host')) {
-            $host = request()->header('host');
-            $url = str_replace(['127.0.0.1:8000', 'localhost:8000'], $host, $url);
-        }
-
-        return $url;
+        return AssetUrl::normalize($url);
     }
 
     /**
@@ -130,12 +126,7 @@ class Prescription extends Model implements HasMedia
             $url = $this->image_url;
         }
 
-        if ($url && function_exists('request') && request() && request()->header('host')) {
-            $host = request()->header('host');
-            $url = str_replace(['127.0.0.1:8000', 'localhost:8000'], $host, $url);
-        }
-
-        return $url;
+        return AssetUrl::normalize($url);
     }
 
     /**
@@ -154,6 +145,14 @@ class Prescription extends Model implements HasMedia
         return $this->belongsToMany(Order::class, 'order_prescriptions')
             ->withPivot('estimated_medicines')
             ->withTimestamps();
+    }
+
+    /**
+     * Get orders linked directly via orders.prescription_id.
+     */
+    public function directOrders(): HasMany
+    {
+        return $this->hasMany(Order::class, 'prescription_id');
     }
 
     /**

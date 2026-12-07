@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Pages\Auth;
 
 use App\Models\User;
+use App\Support\YemenPhone;
 use Filament\Forms\Components\Component;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Auth\Login as BaseLogin;
@@ -35,14 +36,17 @@ class Login extends BaseLogin
     protected function getCredentialsFromFormData(array $data): array
     {
         $input = trim((string) $data['email']);
+        $isEmail = str_contains($input, '@');
+        $normalizedPhone = $isEmail ? null : YemenPhone::normalize($input);
 
-        // البحث الذكي عن المستخدم بالبريد أو رقم الهاتف
+        // البحث الذكي عن المستخدم بالبريد أو رقم الهاتف اليمني المطبّع
         $user = User::query()
             ->where('email', $input)
-            ->orWhere('phone', $input)
-            ->orWhere('phone', '+967' . ltrim($input, '0+967'))
-            ->orWhere('email', $input . '.ye')
-            ->orWhere('email', rtrim($input, '.ye'))
+            ->when(
+                $isEmail,
+                fn ($q) => $q->orWhere('email', str_ends_with($input, '.ye') ? substr($input, 0, -3) : $input.'.ye'),
+                fn ($q) => $q->orWhere('phone', $input)->orWhere('phone', $normalizedPhone)
+            )
             ->first();
 
         return [

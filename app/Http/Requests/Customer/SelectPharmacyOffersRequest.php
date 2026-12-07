@@ -6,8 +6,10 @@ namespace App\Http\Requests\Customer;
 
 use App\Enums\OfferItemAvailability;
 use App\Models\PharmacyOffer;
+use App\Models\PharmacyOfferItem;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * SelectPharmacyOffersRequest
@@ -27,15 +29,15 @@ class SelectPharmacyOffersRequest extends FormRequest
 
     /**
      * Prepare the data for validation.
-     * Expands whole-offer selection or legacy mobile payload into itemized selections.
+     * Expands whole-offer selection scoped strictly to the target order ID.
      */
     protected function prepareForValidation(): void
     {
+        $routeOrderId = (int) $this->route('orderId');
         $rawSelections = $this->input('selections');
         $topOfferId = $this->input('offer_id');
         $expandedSelections = [];
 
-        // 1. معالجة العناصر المفصلة إن وجدت
         if (is_array($rawSelections)) {
             foreach ($rawSelections as $selection) {
                 if (! is_array($selection)) {
@@ -45,77 +47,52 @@ class SelectPharmacyOffersRequest extends FormRequest
                 $itemId = $selection['pharmacy_offer_item_id'] ?? null;
                 $offerId = $selection['offer_id'] ?? null;
 
-                // إذا كان الصنف محدداً بمعرف صحيح
                 if (! empty($itemId) && is_numeric($itemId) && (int) $itemId > 0) {
                     $expandedSelections[] = [
                         'pharmacy_offer_item_id' => (int) $itemId,
                         'quantity' => isset($selection['quantity']) ? (int) $selection['quantity'] : 1,
                     ];
-                }
-                // إذا تم تمرير معرف عرض متكامل (Whole Offer)
-                elseif (! empty($offerId) && is_numeric($offerId) && (int) $offerId > 0) {
-                    $offer = PharmacyOffer::with('items')->find((int) $offerId);
-                    if ($offer) {
-                        foreach ($offer->items as $item) {
-                            $isUnavailable = ($item->availability_status instanceof OfferItemAvailability)
-                                ? $item->availability_status === OfferItemAvailability::Unavailable
-                                : $item->availability_status === 'unavailable';
-
-                            if (! $isUnavailable && $item->available_quantity > 0) {
-                                $expandedSelections[] = [
-                                    'pharmacy_offer_item_id' => $item->id,
-                                    'quantity' => $item->available_quantity,
-                                ];
-                            }
-                        }
-                    }
+                } elseif (! empty($offerId) && is_numeric($offerId) && (int) $offerId > 0) {
+                    $this->expandOfferIntoSelections((int) $offerId, $routeOrderId, $expandedSelections);
                 }
             }
         }
 
-        // 2. إذا كانت القائمة فارغة ولكن تم تمرير offer_id في المستوى الرئيسي
         if (empty($expandedSelections) && ! empty($topOfferId) && is_numeric($topOfferId) && (int) $topOfferId > 0) {
-            $offer = PharmacyOffer::with('items')->find((int) $topOfferId);
-            if ($offer) {
-                foreach ($offer->items as $item) {
-                    $isUnavailable = ($item->availability_status instanceof OfferItemAvailability)
-                        ? $item->availability_status === OfferItemAvailability::Unavailable
-                        : $item->availability_status === 'unavailable';
-
-                    if (! $isUnavailable && $item->available_quantity > 0) {
-                        $expandedSelections[] = [
-                            'pharmacy_offer_item_id' => $item->id,
-                            'quantity' => $item->available_quantity,
-                        ];
-                    }
-                }
-            }
-        }
-
-        // 3. Fallback: إذا كانت ما تزال فارغة، نبحث عن أي عرض نشط للطلب في المسار
-        if (empty($expandedSelections)) {
-            $routeOrderId = (int) $this->route('orderId');
-            if ($routeOrderId > 0) {
-                $fallbackOffer = PharmacyOffer::with('items')
-                    ->where('order_id', $routeOrderId)
-                    ->where('status', 'submitted')
-                    ->latest()
-                    ->first();
-
-                if ($fallbackOffer) {
-                    foreach ($fallbackOffer->items as $item) {
-                        if ($item->available_quantity > 0) {
-                            $expandedSelections[] = [
-                                'pharmacy_offer_item_id' => $item->id,
-                                'quantity' => $item->available_quantity,
-                            ];
-                        }
-                    }
-                }
-            }
+            $this->expandOfferIntoSelections((int) $topOfferId, $routeOrderId, $expandedSelections);
         }
 
         $this->merge(['selections' => $expandedSelections]);
+    }
+
+    /**
+     * Expand an entire offer into available item selections only if it belongs to the target order.
+     *
+     * @param  list<array{pharmacy_offer_item_id: int, quantity: int}>  $expandedSelections
+     */
+    private function expandOfferIntoSelections(int $offerId, int $orderId, array &$expandedSelections): void
+    {
+        $offer = PharmacyOffer::with('items')
+            ->where('id', $offerId)
+            ->when($orderId > 0, fn ($q) => $q->where('order_id', $orderId))
+            ->first();
+
+        if (! $offer) {
+            return;
+        }
+
+        foreach ($offer->items as $item) {
+            $isUnavailable = ($item->availability_status instanceof OfferItemAvailability)
+                ? $item->availability_status === OfferItemAvailability::Unavailable
+                : $item->availability_status === 'unavailable';
+
+            if (! $isUnavailable && $item->available_quantity > 0) {
+                $expandedSelections[] = [
+                    'pharmacy_offer_item_id' => $item->id,
+                    'quantity' => $item->available_quantity,
+                ];
+            }
+        }
     }
 
     /**
@@ -125,10 +102,30 @@ class SelectPharmacyOffersRequest extends FormRequest
      */
     public function rules(): array
     {
+        $routeOrderId = (int) $this->route('orderId');
+
         return [
             'offer_id' => ['nullable'],
             'selections' => ['required', 'array', 'min:1'],
-            'selections.*.pharmacy_offer_item_id' => ['required', 'integer', 'exists:pharmacy_offer_items,id'],
+            'selections.*.pharmacy_offer_item_id' => [
+                'required',
+                'integer',
+                Rule::exists('pharmacy_offer_items', 'id'),
+                function (string $attribute, mixed $value, \Closure $fail) use ($routeOrderId): void {
+                    if ($routeOrderId <= 0) {
+                        return;
+                    }
+
+                    $belongsToOrder = PharmacyOfferItem::query()
+                        ->where('id', (int) $value)
+                        ->whereHas('pharmacyOffer', fn ($q) => $q->where('order_id', $routeOrderId))
+                        ->exists();
+
+                    if (! $belongsToOrder) {
+                        $fail('الصنف الدوائي المختار لا يتبع أي عرض مسجل لهذا الطلب.');
+                    }
+                },
+            ],
             'selections.*.quantity' => ['nullable', 'integer', 'min:1'],
         ];
     }

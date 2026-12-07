@@ -88,7 +88,9 @@ class CustomerComplaintController extends Controller
     public function userComplaints(Request $request): AnonymousResourceCollection
     {
         $user = $request->user() ?? Auth::user();
-        $complaints = Complaint::where('user_id', $user->id)
+        $complaints = Complaint::query()
+            ->with(['order:id,order_number', 'resolver:id,name'])
+            ->where('user_id', $user->id)
             ->whereNull('deleted_at')
             ->latest()
             ->get();
@@ -105,6 +107,8 @@ class CustomerComplaintController extends Controller
         if ($complaint->user_id !== Auth::id()) {
             abort(403, 'غير مصرح لك بالاطلاع على هذه الشكوى.');
         }
+
+        $complaint->loadMissing(['order:id,order_number', 'resolver:id,name']);
 
         return new ComplaintResource($complaint);
     }

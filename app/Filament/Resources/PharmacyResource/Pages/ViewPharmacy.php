@@ -9,7 +9,6 @@ use App\Filament\Resources\PharmacyResource;
 use App\Models\Pharmacy;
 use Filament\Actions;
 use Filament\Forms;
-use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 
 class ViewPharmacy extends ViewRecord
@@ -30,17 +29,8 @@ class ViewPharmacy extends ViewRecord
                 ->modalSubmitActionLabel('نعم، اعتمد الصيدلية')
                 ->visible(fn (Pharmacy $record): bool => $record->status !== PharmacyStatus::Approved)
                 ->action(function (Pharmacy $record): void {
-                    $record->update([
-                        'status' => PharmacyStatus::Approved,
-                        'approved_at' => now(),
-                        'rejection_reason' => null,
-                    ]);
-
-                    Notification::make()
-                        ->title('تم اعتماد الصيدلية بنجاح')
-                        ->body("تم تفعيل حساب الصيدلية {$record->name} وأصبحت جاهزة لاستقبال الطلبات.")
-                        ->success()
-                        ->send();
+                    PharmacyResource::performApprove($record);
+                    $this->refreshFormData(['status', 'approved_at', 'rejection_reason']);
                 }),
 
             // زر الرفض مع تدوين السبب
@@ -58,16 +48,8 @@ class ViewPharmacy extends ViewRecord
                 ->modalSubmitActionLabel('تأكيد الرفض')
                 ->visible(fn (Pharmacy $record): bool => $record->status !== PharmacyStatus::Rejected)
                 ->action(function (Pharmacy $record, array $data): void {
-                    $record->update([
-                        'status' => PharmacyStatus::Rejected,
-                        'rejection_reason' => $data['rejection_reason'],
-                        'order_acceptance' => false,
-                    ]);
-
-                    Notification::make()
-                        ->title('تم رفض ترخيص الصيدلية')
-                        ->danger()
-                        ->send();
+                    PharmacyResource::performReject($record, $data['rejection_reason']);
+                    $this->refreshFormData(['status', 'rejection_reason', 'order_acceptance']);
                 }),
 
             Actions\EditAction::make()->label('تعديل البيانات'),

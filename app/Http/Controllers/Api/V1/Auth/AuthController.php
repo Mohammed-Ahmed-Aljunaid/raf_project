@@ -23,6 +23,8 @@ use App\Models\User;
 use App\Services\AuthService;
 use App\Services\OtpService;
 use App\Support\ApiResponse;
+use App\Support\YemenPhone;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -66,6 +68,39 @@ class AuthController extends Controller
         return ApiResponse::success($data, 'تم إنشاء الحساب. أدخل رمز التحقق المُرسل لهاتفك.', 201);
     }
 
+    private function findActorByPhone(string $phone): User|Pharmacy|null
+    {
+        $variants = LoginAction::generatePhoneVariants(YemenPhone::normalize($phone));
+
+        return User::query()->whereIn('phone', $variants)->first()
+            ?? Pharmacy::query()->whereIn('phone', $variants)->first();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatPharmacyAuthPayload(Pharmacy $pharmacy, ?string $token = null): array
+    {
+        $payload = [
+            'user' => [
+                'id' => $pharmacy->id,
+                'name' => $pharmacy->name,
+                'phone' => $pharmacy->phone,
+                'role' => 'pharmacy',
+                'pharmacy_id' => $pharmacy->id,
+                'governorate' => $pharmacy->governorate,
+                'district' => $pharmacy->district,
+            ],
+            'pharmacy' => new PharmacyResource($pharmacy->fresh()),
+        ];
+
+        if ($token !== null) {
+            $payload = ['token' => $token] + $payload;
+        }
+
+        return $payload;
+    }
+
     /**
      * التحقق من OTP الموحد (يدعم كلاً من المستخدمين والصيدليات).
      *
@@ -78,42 +113,27 @@ class AuthController extends Controller
     ): JsonResponse {
         $phone = $request->validated('phone');
         $otpCode = $request->validated('otp_code');
+        $actor = $this->findActorByPhone($phone);
 
-        // 1. فحص جدول المستخدمين أولاً (عميل، كابتن، إدارة)
-        $user = User::query()->where('phone', $phone)->first();
-        if ($user) {
-            $action->execute($user, $otpCode);
-            $token = $user->createToken('mobile-app')->plainTextToken;
+        if ($actor instanceof User) {
+            $action->execute($actor, $otpCode);
+            $token = $actor->createToken('mobile-app')->plainTextToken;
 
             return ApiResponse::success(
                 [
                     'token' => $token,
-                    'user' => new UserResource($user->fresh()),
+                    'user' => new UserResource($actor->fresh()),
                 ],
                 'تم التحقق من رقم الهاتف بنجاح.'
             );
         }
 
-        // 2. فحص جدول الصيدليات
-        $pharmacy = Pharmacy::query()->where('phone', $phone)->first();
-        if ($pharmacy) {
-            $pharmacyAction->execute($phone, $otpCode);
-            $token = $pharmacy->createToken('pharmacy-token')->plainTextToken;
+        if ($actor instanceof Pharmacy) {
+            $pharmacyAction->execute($actor->phone, $otpCode);
+            $token = $actor->createToken('pharmacy-token')->plainTextToken;
 
             return ApiResponse::success(
-                [
-                    'token' => $token,
-                    'user' => [
-                        'id' => $pharmacy->id,
-                        'name' => $pharmacy->name,
-                        'phone' => $pharmacy->phone,
-                        'role' => 'pharmacy',
-                        'pharmacy_id' => $pharmacy->id,
-                        'governorate' => $pharmacy->governorate,
-                        'district' => $pharmacy->district,
-                    ],
-                    'pharmacy' => new PharmacyResource($pharmacy->fresh()),
-                ],
+                $this->formatPharmacyAuthPayload($actor, $token),
                 'تم التحقق من رقم هاتف الصيدلية بنجاح.'
             );
         }
@@ -135,13 +155,12 @@ class AuthController extends Controller
             'phone' => ['required', 'string'],
         ]);
 
-        $phone = (string) $request->input('phone');
+        $phone = YemenPhone::normalize((string) $request->input('phone'));
+        $actor = $this->findActorByPhone($phone);
 
-        // 1. فحص جدول المستخدمين
-        $user = User::query()->where('phone', $phone)->first();
-        if ($user) {
+        if ($actor instanceof User) {
             $otpData = $otpService->generate();
-            $user->update([
+            $actor->update([
                 'otp_code_hash' => $otpData['hash'],
                 'otp_expires_at' => $otpData['expiresAt'],
             ]);
@@ -154,16 +173,14 @@ class AuthController extends Controller
                 $data['dev_otp'] = $otpData['otp'];
                 $data['otp'] = $otpData['otp'];
             } else {
-                SendOtpJob::dispatch($user->id, $otpData['otp']);
+                SendOtpJob::dispatch($actor->id, $otpData['otp']);
             }
 
             return ApiResponse::success($data, 'تمت إعادة إرسال رمز التحقق بنجاح.');
         }
 
-        // 2. فحص جدول الصيدليات
-        $pharmacy = Pharmacy::query()->where('phone', $phone)->first();
-        if ($pharmacy) {
-            $result = $pharmacyOtpAction->execute($phone);
+        if ($actor instanceof Pharmacy) {
+            $result = $pharmacyOtpAction->execute($actor->phone);
             $data = [
                 'message' => $result['message'],
             ];
@@ -180,20 +197,43 @@ class AuthController extends Controller
     }
 
     /**
-     * إرسال رابط إعادة تعيين كلمة المرور.
+     * إرسال رابط أو رمز استعادة كلمة المرور (عبر البريد الإلكتروني أو رمز OTP للهاتف).
      *
      * POST /api/v1/auth/forgot-password
      */
     public function forgotPassword(
         ForgotPasswordRequest $request,
-        AuthService $authService
+        AuthService $authService,
+        OtpService $otpService
     ): JsonResponse {
-        $email = $request->validated('email');
-        $token = $authService->sendResetLink($email);
+        if ($request->filled('phone')) {
+            $actor = $this->findActorByPhone((string) $request->validated('phone'));
+            $data = [
+                'message' => 'إذا كان الرقم مسجلاً لدينا، فقد تم إرسال رمز التحقق لاستعادة كلمة المرور.',
+            ];
 
-        // Always return success to prevent email enumeration
-        // In a real implementation, we would send the token via email here
-        // For API context, we just confirm that if the email exists, a reset link has been sent
+            if ($actor !== null) {
+                $otpData = $otpService->generate();
+                $actor->forceFill([
+                    'otp_code_hash' => $otpData['hash'],
+                    'otp_expires_at' => $otpData['expiresAt'],
+                ])->save();
+
+                if ($actor instanceof User && ! config('app.debug')) {
+                    SendOtpJob::dispatch($actor->id, $otpData['otp']);
+                }
+
+                if (config('app.debug')) {
+                    $data['dev_otp'] = $otpData['otp'];
+                }
+            }
+
+            return ApiResponse::success($data, 'تم إرسال رمز استعادة كلمة المرور بنجاح.');
+        }
+
+        $email = (string) $request->validated('email');
+        $authService->sendResetLink($email);
+
         return ApiResponse::success(
             ['message' => 'إذا كان البريد الإلكتروني موجودًا، فقد تم إرسال رابط إعادة التعيين إليه.'],
             'تم معالجة الطلب.'
@@ -201,32 +241,60 @@ class AuthController extends Controller
     }
 
     /**
-     * إعادة تعيين كلمة المرور.
+     * إعادة تعيين كلمة المرور عبر البريد الإلكتروني أو رقم الهاتف + رمز OTP.
      *
      * POST /api/v1/auth/reset-password
      */
     public function resetPassword(
         ResetPasswordRequest $request,
-        AuthService $authService
+        AuthService $authService,
+        OtpService $otpService
     ): JsonResponse {
         $validated = $request->validated();
-        $email = $validated['email'];
-        $token = $validated['token'];
-        $password = $validated['password'];
 
-        $success = $authService->reset($email, $token, $password);
+        if ($request->filled('phone')) {
+            $actor = $this->findActorByPhone((string) $validated['phone']);
+            $otp = (string) $validated['otp'];
+            $expiresAt = $actor?->otp_expires_at ? Carbon::parse($actor->otp_expires_at) : null;
 
-        if ($success) {
+            if (! $actor || ! $otpService->isValid($otp, $actor->otp_code_hash, $expiresAt)) {
+                return ApiResponse::validationError([
+                    'otp' => ['رمز التحقق غير صحيح أو منتهي الصلاحية.'],
+                ]);
+            }
+
+            $actor->forceFill([
+                'password' => $validated['password'],
+                'otp_code_hash' => null,
+                'otp_expires_at' => null,
+                'phone_verified_at' => $actor->phone_verified_at ?? now(),
+            ])->save();
+
+            $actor->tokens()->delete();
+
+            return ApiResponse::success(
+                ['message' => 'تم إعادة تعيين كلمة المرور بنجاح.'],
+                'تم تحديث كلمة المرور بنجاح.'
+            );
+        }
+
+        $email = (string) $validated['email'];
+        $token = (string) $validated['token'];
+        $password = (string) $validated['password'];
+
+        if ($authService->reset($email, $token, $password)) {
+            $user = User::query()->where('email', $email)->first();
+            $user?->tokens()->delete();
+
             return ApiResponse::success(
                 ['message' => 'تم إعادة تعيين كلمة المرور بنجاح.'],
                 'كلمة المرور تم تحديثها.'
             );
-        } else {
-            // Return invalid token error
-            return ApiResponse::validationError([
-                'token' => ['الرمز غير صالح أو منتهي الصلاحية.'],
-            ]);
         }
+
+        return ApiResponse::validationError([
+            'token' => ['الرمز غير صالح أو منتهي الصلاحية.'],
+        ]);
     }
 
     /**
@@ -243,32 +311,47 @@ class AuthController extends Controller
             $request->validated('password')
         );
 
-        if ($result instanceof \App\Models\Pharmacy) {
+        if ($result instanceof Pharmacy) {
             $token = $result->createToken('pharmacy-token')->plainTextToken;
 
-            return ApiResponse::success([
-                'token' => $token,
-                'user' => [
-                    'id' => $result->id,
-                    'name' => $result->name,
-                    'phone' => $result->phone,
-                    'role' => 'pharmacy',
-                    'pharmacy_id' => $result->id,
-                    'governorate' => $result->governorate,
-                    'district' => $result->district,
-                ],
-                'pharmacy' => new \App\Http\Resources\PharmacyResource($result),
-            ], 'تم تسجيل الدخول بنجاح.');
+            return ApiResponse::success(
+                $this->formatPharmacyAuthPayload($result, $token),
+                'تم تسجيل الدخول بنجاح.'
+            );
         }
 
         $user = $result;
-        // إنشاء Token من Sanctum
         $token = $user->createToken('mobile-app')->plainTextToken;
 
         return ApiResponse::success([
             'token' => $token,
             'user' => new UserResource($user),
         ], 'تم تسجيل الدخول بنجاح.');
+    }
+
+    /**
+     * جلب بيانات الحساب المسجل حالياً (يدعم العميل والكابتن والصيدلية والإدارة).
+     *
+     * GET /api/v1/auth/me
+     */
+    public function me(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+
+        if ($actor instanceof Pharmacy) {
+            return ApiResponse::success(
+                $this->formatPharmacyAuthPayload($actor),
+                'تم جلب بيانات الصيدلية بنجاح.'
+            );
+        }
+
+        if ($actor instanceof User) {
+            return ApiResponse::success([
+                'user' => new UserResource($actor->fresh()),
+            ], 'تم جلب بيانات الحساب بنجاح.');
+        }
+
+        return ApiResponse::unauthorized('المستخدم غير مصرح له بالوصول.');
     }
 
     /**

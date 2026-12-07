@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\Pharmacy;
 use App\Models\PharmacyOffer;
 use App\Models\PharmacyOfferItem;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
@@ -28,13 +29,22 @@ class SubmitPharmacyOfferAction
     public const OFFER_VALIDITY_MINUTES = 1440;
 
     /**
+     * Resolve configured offer validity duration in minutes from system settings.
+     */
+    public static function resolveOfferValidityMinutes(): int
+    {
+        return max(1, (int) SystemSetting::get('pharmacy_offer_timeout_minutes', self::OFFER_VALIDITY_MINUTES));
+    }
+
+    /**
      * Execute the action.
      *
      * @param  User  $pharmacyUser  Authenticated pharmacy user
      * @param  Order  $order  The target customer order
      * @param array{
      *     items: list<array{
-     *         medicine_id: int,
+     *         medicine_id?: int|null,
+     *         medicine_name?: string|null,
      *         availability_status: string,
      *         available_quantity: int,
      *         unit_price: float,
@@ -52,6 +62,13 @@ class SubmitPharmacyOfferAction
      */
     public function execute(Authenticatable|User|Pharmacy $pharmacyUser, Order $order, array $data): PharmacyOffer
     {
+        // Guard: Pharmacy must be online / accepting orders to submit a new quote
+        if ($pharmacyUser instanceof Pharmacy && ! $pharmacyUser->isAcceptingOrders()) {
+            throw ValidationException::withMessages([
+                'order_acceptance' => ['لا يمكن تقديم عروض أسعار جديدة بينما الصيدلية غير متصلة. يرجى تفعيل استقبال الطلبات أولاً.'],
+            ]);
+        }
+
         // Guard: Order must be open for offers
         if (! in_array($order->status, [OrderStatus::Pending, OrderStatus::Processing])) {
             throw ValidationException::withMessages([
@@ -99,7 +116,7 @@ class SubmitPharmacyOfferAction
                 'total_medicines_price' => round($totalPrice, 2),
                 'total_insurance_coverage' => round($totalCoverage, 2),
                 'total_customer_share' => round($totalCustomerShare, 2),
-                'expires_at' => now()->addMinutes(self::OFFER_VALIDITY_MINUTES),
+                'expires_at' => now()->addMinutes(self::resolveOfferValidityMinutes()),
                 'general_notes' => $data['general_notes'] ?? null,
             ]);
 
@@ -111,7 +128,8 @@ class SubmitPharmacyOfferAction
 
                 PharmacyOfferItem::create([
                     'pharmacy_offer_id' => $offer->id,
-                    'medicine_id' => $item['medicine_id'],
+                    'medicine_id' => ! empty($item['medicine_id']) ? (int) $item['medicine_id'] : null,
+                    'medicine_name' => $item['medicine_name'] ?? null,
                     'availability_status' => $item['availability_status'],
                     'available_quantity' => (int) $item['available_quantity'],
                     'unit_price' => (float) $item['unit_price'],

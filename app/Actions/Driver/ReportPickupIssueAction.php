@@ -81,9 +81,13 @@ class ReportPickupIssueAction
                 if ($task->order) {
                     OrderAudit::create([
                         'order_id' => $task->order->id,
+                        'user_id' => $task->deliveryEmployee?->user_id,
+                        'actor_role' => 'driver',
                         'action' => 'driver_pickup_issue_reported',
+                        'from_status' => $task->order->status?->value,
+                        'to_status' => $task->order->status?->value,
                         'description' => "أبلغ السائق عن مشكلة أثناء فحص الدواء ({$orderItem?->medicine_name}): {$reason}",
-                        'metadata' => [
+                        'changes' => [
                             'task_id' => $task->id,
                             'medicine_item_id' => $taskMedicine->id,
                             'reason' => $reason,

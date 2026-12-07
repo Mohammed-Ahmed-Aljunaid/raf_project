@@ -38,12 +38,16 @@ class AuthService
         // Hash token for storage (like Laravel's built-in auth)
         $hashedToken = hash('sha256', $token);
 
-        // Store token
-        DB::table('password_resets')->insert([
-            'email' => $email,
-            'token' => $hashedToken,
-            'created_at' => now(),
-        ]);
+        $table = config('auth.passwords.users.table', 'password_reset_tokens');
+
+        // Store or replace existing reset token (email is the primary key in password_reset_tokens)
+        DB::table($table)->updateOrInsert(
+            ['email' => $email],
+            [
+                'token' => $hashedToken,
+                'created_at' => now(),
+            ]
+        );
 
         // Return token only if user exists (in real implementation, we'd send email here)
         // For security in API context, we might not return the token at all
@@ -57,8 +61,10 @@ class AuthService
      */
     public function reset(string $email, string $token, string $password): bool
     {
+        $table = config('auth.passwords.users.table', 'password_reset_tokens');
+
         // Get token record
-        $record = DB::table('password_resets')
+        $record = DB::table($table)
             ->where('email', $email)
             ->first();
 
@@ -81,7 +87,7 @@ class AuthService
             $user->save();
 
             // Delete used token
-            DB::table('password_resets')->where('email', $email)->delete();
+            DB::table($table)->where('email', $email)->delete();
 
             return true;
         }

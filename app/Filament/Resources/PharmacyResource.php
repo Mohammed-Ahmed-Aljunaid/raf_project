@@ -15,6 +15,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * PharmacyResource
@@ -120,8 +121,8 @@ class PharmacyResource extends Resource
                                 Forms\Components\FileUpload::make('license_file')
                                     ->label('ملف / صورة الترخيص والسجل التجاري')
                                     ->disk('public')
-                                    ->directory('pharmacy_licenses')
-                                    ->image()
+                                    ->directory('pharmacies/licenses')
+                                    ->acceptedFileTypes(['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
                                     ->openable()
                                     ->downloadable()
                                     ->columnSpanFull(),
@@ -256,19 +257,7 @@ class PharmacyResource extends Resource
                     ->modalDescription('هل تأكدت من صحة وسريان الترخيص والسجل التجاري؟ سيتم تفعيل حساب الصيدلية فوراً.')
                     ->modalSubmitActionLabel('نعم، اعتمد الصيدلية')
                     ->visible(fn (Pharmacy $record): bool => $record->status !== PharmacyStatus::Approved)
-                    ->action(function (Pharmacy $record): void {
-                        $record->update([
-                            'status' => PharmacyStatus::Approved,
-                            'approved_at' => now(),
-                            'rejection_reason' => null,
-                        ]);
-
-                        Notification::make()
-                            ->title('تم اعتماد الصيدلية بنجاح')
-                            ->body("تم تفعيل حساب الصيدلية {$record->name} وأصبحت جاهزة لاستقبال الطلبات.")
-                            ->success()
-                            ->send();
-                    }),
+                    ->action(fn (Pharmacy $record) => static::performApprove($record)),
 
                 // زر الرفض مع تدوين السبب (Reject)
                 Tables\Actions\Action::make('reject')
@@ -285,21 +274,7 @@ class PharmacyResource extends Resource
                     ->modalHeading('رفض ترخيص الصيدلية')
                     ->modalSubmitActionLabel('تأكيد الرفض')
                     ->visible(fn (Pharmacy $record): bool => $record->status !== PharmacyStatus::Rejected)
-                    ->action(function (Pharmacy $record, array $data): void {
-                        $record->update([
-                            'status' => PharmacyStatus::Rejected,
-                            'rejection_reason' => $data['rejection_reason'],
-                            'order_acceptance' => false,
-                        ]);
-
-                        $record->tokens()->delete();
-
-                        Notification::make()
-                            ->title('تم رفض ترخيص الصيدلية')
-                            ->body("تم تسجيل رفض ترخيص {$record->name} مع تدوين سبب الرفض.")
-                            ->danger()
-                            ->send();
-                    }),
+                    ->action(fn (Pharmacy $record, array $data) => static::performReject($record, $data['rejection_reason'])),
 
                 // زر الإيقاف المؤقت (Suspend)
                 Tables\Actions\Action::make('suspend')
@@ -315,21 +290,7 @@ class PharmacyResource extends Resource
                     ->modalHeading('إيقاف الصيدلية مؤقتاً')
                     ->modalSubmitActionLabel('تأكيد الإيقاف')
                     ->visible(fn (Pharmacy $record): bool => $record->status === PharmacyStatus::Approved)
-                    ->action(function (Pharmacy $record, array $data): void {
-                        $record->update([
-                            'status' => PharmacyStatus::Suspended,
-                            'admin_notes' => $data['admin_notes'],
-                            'order_acceptance' => false,
-                        ]);
-
-                        $record->tokens()->delete();
-
-                        Notification::make()
-                            ->title('تم إيقاف الصيدلية مؤقتاً')
-                            ->body("تم تعليق حساب {$record->name} وإيقاف استقبال الطلبات.")
-                            ->warning()
-                            ->send();
-                    }),
+                    ->action(fn (Pharmacy $record, array $data) => static::performSuspend($record, $data['admin_notes'])),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([
@@ -389,6 +350,16 @@ class PharmacyResource extends Resource
                             ->label('صورة وثيقة الترخيص')
                             ->disk('public')
                             ->visibility('public')
+                            ->visible(fn (Pharmacy $record): bool => filled($record->license_file) && ! str_ends_with(strtolower((string) $record->license_file), '.pdf'))
+                            ->columnSpanFull(),
+
+                        Infolists\Components\TextEntry::make('license_file')
+                            ->label('رابط معاينة / تحميل ملف الترخيص')
+                            ->formatStateUsing(fn (?string $state): string => $state ? 'فتح الوثيقة الرسمية ('.basename($state).')' : 'لا يوجد ملف مرفق')
+                            ->url(fn (Pharmacy $record): ?string => $record->license_file ? Storage::disk('public')->url($record->license_file) : null, true)
+                            ->icon('heroicon-o-document-arrow-down')
+                            ->color('primary')
+                            ->placeholder('لا يوجد ملف ترخيص مرفوع')
                             ->columnSpanFull(),
                     ])->columns(3),
 
@@ -445,5 +416,54 @@ class PharmacyResource extends Resource
             'view' => Pages\ViewPharmacy::route('/{record}'),
             'edit' => Pages\EditPharmacy::route('/{record}/edit'),
         ];
+    }
+
+    public static function performApprove(Pharmacy $record): void
+    {
+        $record->update([
+            'status' => PharmacyStatus::Approved,
+            'approved_at' => now(),
+            'rejection_reason' => null,
+        ]);
+
+        Notification::make()
+            ->title('تم اعتماد الصيدلية بنجاح')
+            ->body("تم تفعيل حساب الصيدلية {$record->name} وأصبحت جاهزة لاستقبال الطلبات.")
+            ->success()
+            ->send();
+    }
+
+    public static function performReject(Pharmacy $record, string $reason): void
+    {
+        $record->update([
+            'status' => PharmacyStatus::Rejected,
+            'rejection_reason' => $reason,
+            'order_acceptance' => false,
+        ]);
+
+        $record->tokens()->delete();
+
+        Notification::make()
+            ->title('تم رفض ترخيص الصيدلية')
+            ->body("تم تسجيل رفض ترخيص {$record->name} مع تدوين سبب الرفض وإلغاء جلسات الدخول.")
+            ->danger()
+            ->send();
+    }
+
+    public static function performSuspend(Pharmacy $record, string $notes): void
+    {
+        $record->update([
+            'status' => PharmacyStatus::Suspended,
+            'admin_notes' => $notes,
+            'order_acceptance' => false,
+        ]);
+
+        $record->tokens()->delete();
+
+        Notification::make()
+            ->title('تم إيقاف الصيدلية مؤقتاً')
+            ->body("تم تعليق حساب {$record->name} وإيقاف استقبال الطلبات.")
+            ->warning()
+            ->send();
     }
 }

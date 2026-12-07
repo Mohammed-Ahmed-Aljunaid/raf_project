@@ -97,7 +97,7 @@ final class LoginAction
             }
 
             if (! $pharmacy->isPhoneVerified()) {
-                if ($pharmacy->status === PharmacyStatus::Approved || $pharmacy->status === PharmacyStatus::Active) {
+                if ($pharmacy->status === PharmacyStatus::Approved) {
                     $pharmacy->forceFill(['phone_verified_at' => now()])->save();
                 } else {
                     throw ValidationException::withMessages([

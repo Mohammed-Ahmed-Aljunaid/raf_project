@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Auth;
 
+use App\Support\YemenPhone;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -14,6 +15,15 @@ class VerifyOtpRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if ($this->filled('phone') && is_string($this->input('phone'))) {
+            $this->merge([
+                'phone' => YemenPhone::normalize($this->input('phone')),
+            ]);
+        }
     }
 
     public function rules(): array

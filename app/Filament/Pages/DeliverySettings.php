@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Filament\Pages;
 
+use App\Actions\Pharmacy\SubmitPharmacyOfferAction;
 use App\Enums\UserRole;
 use App\Models\SystemSetting;
 use Filament\Forms;
@@ -53,9 +54,9 @@ class DeliverySettings extends Page implements HasForms
             'km_rate' => SystemSetting::get('km_rate', 100.0),
             'included_km' => SystemSetting::get('included_km', 3.0),
             'urgent_priority_fee' => SystemSetting::get('urgent_priority_fee', 500.0),
-            'near_expiry_threshold_days' => SystemSetting::get('near_expiry_threshold_days', 90),
-            'cancellation_fee_percentage' => SystemSetting::get('cancellation_fee_percentage', 25.0),
-            'pharmacy_offer_timeout_minutes' => SystemSetting::get('pharmacy_offer_timeout_minutes', 15),
+            'near_expiry_threshold_days' => SystemSetting::get('near_expiry_threshold_days', 180),
+            'cancellation_fee_percentage' => SystemSetting::get('cancellation_fee_percentage', 100.0),
+            'pharmacy_offer_timeout_minutes' => SystemSetting::get('pharmacy_offer_timeout_minutes', SubmitPharmacyOfferAction::OFFER_VALIDITY_MINUTES),
             'reservation_timeout_minutes' => SystemSetting::get('reservation_timeout_minutes', 20),
             'customer_response_timeout_minutes' => SystemSetting::get('customer_response_timeout_minutes', 15),
         ]);
@@ -105,15 +106,19 @@ class DeliverySettings extends Page implements HasForms
                         Forms\Components\TextInput::make('near_expiry_threshold_days')
                             ->label('الحد الأدنى المقبول لصلاحية الدواء (بالأيام)')
                             ->numeric()
+                            ->integer()
+                            ->minValue(1)
                             ->suffix('يوم')
-                            ->helperText('أي دواء تنتهي صلاحيته في فترة أقل من هذا الحد يُعتبر مخالفاً لسياسة Near-Expiry ويمنع السائق من استلامه.')
+                            ->helperText('أي دواء تنتهي صلاحيته في فترة أقل من هذا الحد (افتراضياً 180 يوماً = 6 أشهر) يُعد Near-Expiry ويتطلب مراجعة.')
                             ->required(),
 
                         Forms\Components\TextInput::make('cancellation_fee_percentage')
-                            ->label('نسبة الاستقطاع التشغيلي عند الإلغاء المتأخر (%)')
+                            ->label('نسبة الاستقطاع من رسوم التوصيل عند الإلغاء المتأخر (%)')
                             ->numeric()
+                            ->minValue(0)
+                            ->maxValue(100)
                             ->suffix('%')
-                            ->helperText('النسبة المخصومة من رسوم التوصيل عند إلغاء العميل للطلب بعد بدء تجهيز الصيدلية أو تحرك السائق.')
+                            ->helperText('النسبة المستقطعة من رسوم التوصيل عند إلغاء الطلب بعد تأكيده أو بدء التجهيز (100% = احتجاز كامل رسوم التوصيل).')
                             ->required(),
                     ])
                     ->columns(2),
@@ -121,20 +126,28 @@ class DeliverySettings extends Page implements HasForms
                 Forms\Components\Section::make('المهل الزمنية للاستجابة السريعة (Timeouts - البنود 70-72)')
                     ->schema([
                         Forms\Components\TextInput::make('pharmacy_offer_timeout_minutes')
-                            ->label('مهلة تقديم الصيدلية لعرض السعر (بالدقائق)')
+                            ->label('مهلة سريان عرض سعر الصيدلية (بالدقائق)')
                             ->numeric()
+                            ->integer()
+                            ->minValue(5)
+                            ->maxValue(10080)
                             ->suffix('دقيقة')
+                            ->helperText('الافتراضي 1440 دقيقة (24 ساعة) ويُطبَّق فورياً على العروض الواردة والمقدمة.')
                             ->required(),
 
                         Forms\Components\TextInput::make('reservation_timeout_minutes')
                             ->label('مهلة حجز الصيدلية للأدوية بعد التأكيد (بالدقائق)')
                             ->numeric()
+                            ->integer()
+                            ->minValue(5)
                             ->suffix('دقيقة')
                             ->required(),
 
                         Forms\Components\TextInput::make('customer_response_timeout_minutes')
                             ->label('مهلة رد العميل على مقترحات البدائل أو التعديل (بالدقائق)')
                             ->numeric()
+                            ->integer()
+                            ->minValue(5)
                             ->suffix('دقيقة')
                             ->required(),
                     ])

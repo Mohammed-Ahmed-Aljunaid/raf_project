@@ -33,10 +33,17 @@ class ResolveComplaintDisputeAction
         return DB::transaction(function () use ($complaint, $staffUser, $resolution, $refundAmount, $notes) {
             /** @var Complaint $lockedComplaint */
             $lockedComplaint = Complaint::query()->lockForUpdate()->findOrFail($complaint->id);
+            $previousStatus = $lockedComplaint->status instanceof ComplaintStatus
+                ? $lockedComplaint->status->value
+                : (string) $lockedComplaint->status;
 
-            if ($lockedComplaint->status === ComplaintStatus::Closed) {
+            if (! in_array($lockedComplaint->status, [ComplaintStatus::Open, ComplaintStatus::InProgress], true)) {
                 throw ValidationException::withMessages([
-                    'status' => ['لا يمكن تعديل قرار تذكرة نزاع مغلقة ومؤرشفة.'],
+                    'status' => [
+                        $lockedComplaint->status === ComplaintStatus::Closed
+                            ? 'لا يمكن تعديل قرار تذكرة نزاع مغلقة ومؤرشفة.'
+                            : 'تم فض هذا النزاع وصرف قراره مسبقاً ولا يمكن إعادة تنفيذه.',
+                    ],
                 ]);
             }
 
@@ -63,7 +70,7 @@ class ResolveComplaintDisputeAction
                     $this->walletAction->execute($wallet, [
                         'type' => 'refund',
                         'amount' => $refundAmount,
-                        'description' => "تعويض مالي من فض النزاع (#{$lockedComplaint->id}) للطلب: ".($lockedComplaint->order?->order_number ?? 'شكوى عامة'),
+                        'description' => "تعويض مالي من فض النزاع (شكوى رقم {$lockedComplaint->id}) للطلب: ".($lockedComplaint->order?->order_number ?? 'شكوى عامة'),
                     ]);
                 }
             }
@@ -73,8 +80,11 @@ class ResolveComplaintDisputeAction
                 OrderAudit::query()->create([
                     'order_id' => $lockedComplaint->order_id,
                     'user_id' => $staffUser->id,
+                    'actor_role' => 'support',
                     'action' => 'complaint_resolved',
-                    'description' => "تم فض نزاع الشكوى (#{$lockedComplaint->id}) بقرار: {$resolution}".($refundAmount ? " ومبلغ تعويض: {$refundAmount} ر.ي" : ''),
+                    'from_status' => $previousStatus,
+                    'to_status' => ComplaintStatus::Resolved->value,
+                    'description' => "تم فض نزاع الشكوى (رقم {$lockedComplaint->id}) بقرار: {$resolution}".($refundAmount ? " ومبلغ تعويض: {$refundAmount} ر.ي" : ''),
                     'changes' => [
                         'complaint_id' => $lockedComplaint->id,
                         'resolution' => $resolution,

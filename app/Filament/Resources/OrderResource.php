@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Filament\Resources;
 
+use App\Actions\Customer\CancelOrderAction;
+use App\Actions\Operations\ReFulfillOrderItemAction;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\PharmacyStatus;
 use App\Filament\Resources\OrderResource\Pages;
 use App\Models\Order;
-use App\Models\OrderAudit;
+use App\Models\Pharmacy;
 use Filament\Forms;
 use Filament\Forms\Form;
 use Filament\Infolists;
@@ -18,6 +21,7 @@ use Filament\Resources\Resource;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Validation\ValidationException;
 
 /**
  * OrderResource
@@ -172,45 +176,10 @@ class OrderResource extends Resource
                     ->icon('heroicon-o-arrow-path-rounded-square')
                     ->color('warning')
                     ->visible(fn (Order $record): bool => $record->status === OrderStatus::NeedsRestocking)
-                    ->form([
-                        Forms\Components\Radio::make('restock_decision')
-                            ->label('الإجراء التشغيلي المتخذ')
-                            ->options([
-                                'reassign_alternative_pharmacy' => 'إعادة توجيه الصنف الناقص لصيدلية بديلة متاحة',
-                                'exclude_item_and_continue' => 'استبعاد الصنف الناقص واستكمال توصيل باقي أدوية الطلب',
-                                'propose_alternative_to_customer' => 'إرسال مقترح الدواء البديل للعميل مع مهلة للموافقة',
-                            ])
-                            ->default('reassign_alternative_pharmacy')
-                            ->required(),
+                    ->form(static::getRestockFormSchema())
+                    ->action(fn (Order $record, array $data) => static::performRestock($record, $data)),
 
-                        Forms\Components\Select::make('alternative_pharmacy_id')
-                            ->label('الصيدلية البديلة المختارة')
-                            ->options(fn () => \App\Models\Pharmacy::query()->where('status', \App\Enums\PharmacyStatus::Approved)->pluck('name', 'id'))
-                            ->searchable()
-                            ->visible(fn (\Filament\Forms\Get $get): bool => $get('restock_decision') === 'reassign_alternative_pharmacy'),
-
-                        Forms\Components\Textarea::make('operational_notes')
-                            ->label('ملاحظات وتفاصيل التوجيه')
-                            ->placeholder('دوّن اسم الصيدلية البديلة، أو الصنف المستبعد، ورسالة العميل...')
-                            ->required(),
-                    ])
-                    ->action(function (Order $record, array $data): void {
-                        app(\App\Actions\Operations\ReFulfillOrderItemAction::class)->execute(
-                            order: $record,
-                            operationsStaff: auth()->user(),
-                            decision: $data['restock_decision'],
-                            notes: $data['operational_notes'],
-                            alternativePharmacyId: ! empty($data['alternative_pharmacy_id']) ? (int) $data['alternative_pharmacy_id'] : null,
-                        );
-
-                        Notification::make()
-                            ->title('تمت معالجة إعادة التوفير بنجاح')
-                            ->body('تم تحويل الطلب إلى مسار التجهيز والمتابعة وتوثيق الإجراء.')
-                            ->success()
-                            ->send();
-                    }),
-
-                // زر الإلغاء التشغيلي
+                // زر الإلغاء التشغيلي عبر Action الإلغاء الرسمي
                 Tables\Actions\Action::make('cancelOrder')
                     ->label('إلغاء تشغيلي')
                     ->icon('heroicon-o-x-circle')
@@ -218,41 +187,9 @@ class OrderResource extends Resource
                     ->visible(fn (Order $record): bool => $record->canBeCancelled())
                     ->requiresConfirmation()
                     ->modalHeading('إلغاء الطلب من غرفة العمليات')
-                    ->modalDescription('هل أنت متأكد من إلغاء هذا الطلب؟ سيتم فك حجوزات الأدوية في الصيدليات وتسجيل سبب الإلغاء.')
-                    ->form([
-                        Forms\Components\Textarea::make('cancelled_reason')
-                            ->label('سبب الإلغاء التشغيلي')
-                            ->required(),
-                    ])
-                    ->action(function (Order $record, array $data): void {
-                        $oldStatus = $record->status->value;
-
-                        $record->update([
-                            'status' => OrderStatus::Cancelled,
-                            'cancelled_reason' => $data['cancelled_reason'],
-                            'cancelled_by' => auth()->id(),
-                        ]);
-
-                        // توثيق الإلغاء في سجل التدقيق
-                        OrderAudit::query()->create([
-                            'order_id' => $record->id,
-                            'user_id' => auth()->id(),
-                            'action' => 'cancelled_by_operations',
-                            'description' => 'تم إلغاء الطلب من قبل موظف العمليات: '.$data['cancelled_reason'],
-                            'changes' => [
-                                'old_status' => $oldStatus,
-                                'new_status' => OrderStatus::Cancelled->value,
-                                'reason' => $data['cancelled_reason'],
-                            ],
-                            'ip_address' => request()->ip(),
-                            'user_agent' => request()->userAgent(),
-                        ]);
-
-                        Notification::make()
-                            ->title('تم إلغاء الطلب تشغيلياً')
-                            ->danger()
-                            ->send();
-                    }),
+                    ->modalDescription('هل أنت متأكد من إلغاء هذا الطلب؟ سيتم فك حجوزات الأدوية في الصيدليات وتحرير السائق واسترداد المحفظة وتوثيق سبب الإلغاء.')
+                    ->form(static::getCancelOrderFormSchema())
+                    ->action(fn (Order $record, array $data) => static::performCancelOrder($record, $data['cancelled_reason'])),
             ]);
     }
 
@@ -475,5 +412,93 @@ class OrderResource extends Resource
             'view' => Pages\ViewOrder::route('/{record}'),
             'edit' => Pages\EditOrder::route('/{record}/edit'),
         ];
+    }
+
+    /**
+     * @return array<int, Forms\Components\Component>
+     */
+    public static function getRestockFormSchema(): array
+    {
+        return [
+            Forms\Components\Radio::make('restock_decision')
+                ->label('الإجراء التشغيلي المتخذ')
+                ->options([
+                    'reassign_alternative_pharmacy' => 'إعادة توجيه الصنف الناقص لصيدلية بديلة متاحة',
+                    'exclude_item_and_continue' => 'استبعاد الصنف الناقص واستكمال توصيل باقي أدوية الطلب',
+                    'propose_alternative_to_customer' => 'إرسال مقترح الدواء البديل للعميل مع مهلة للموافقة',
+                ])
+                ->default('reassign_alternative_pharmacy')
+                ->reactive()
+                ->required(),
+
+            Forms\Components\Select::make('alternative_pharmacy_id')
+                ->label('الصيدلية البديلة المختارة')
+                ->options(fn () => Pharmacy::query()->where('status', PharmacyStatus::Approved)->pluck('name', 'id'))
+                ->searchable()
+                ->visible(fn (Forms\Get $get): bool => $get('restock_decision') === 'reassign_alternative_pharmacy'),
+
+            Forms\Components\Textarea::make('operational_notes')
+                ->label('ملاحظات وتفاصيل التوجيه')
+                ->placeholder('دوّن اسم الصيدلية البديلة، أو الصنف المستبعد، ورسالة العميل...')
+                ->required(),
+        ];
+    }
+
+    /**
+     * @return array<int, Forms\Components\Component>
+     */
+    public static function getCancelOrderFormSchema(): array
+    {
+        return [
+            Forms\Components\Textarea::make('cancelled_reason')
+                ->label('سبب الإلغاء التشغيلي')
+                ->required(),
+        ];
+    }
+
+    public static function performRestock(Order $record, array $data): void
+    {
+        app(ReFulfillOrderItemAction::class)->execute(
+            order: $record,
+            operationsStaff: auth()->user(),
+            decision: $data['restock_decision'],
+            notes: $data['operational_notes'],
+            alternativePharmacyId: ! empty($data['alternative_pharmacy_id']) ? (int) $data['alternative_pharmacy_id'] : null,
+        );
+
+        $record->refresh();
+
+        Notification::make()
+            ->title('تمت معالجة إعادة التوفير بنجاح')
+            ->body('تم تحويل الطلب إلى مسار التجهيز والمتابعة وتوثيق الإجراء.')
+            ->success()
+            ->send();
+    }
+
+    public static function performCancelOrder(Order $record, string $reason): void
+    {
+        try {
+            $result = app(CancelOrderAction::class)->execute(
+                order: $record,
+                user: auth()->user(),
+                reason: $reason,
+                auditAction: 'cancelled_by_operations',
+                actorRole: 'operations',
+            );
+
+            $record->refresh();
+
+            Notification::make()
+                ->title('تم إلغاء الطلب تشغيلياً')
+                ->body($result['message'])
+                ->danger()
+                ->send();
+        } catch (ValidationException $exception) {
+            Notification::make()
+                ->title('تعذر إلغاء الطلب')
+                ->body((string) (collect($exception->errors())->flatten()->first() ?? 'الحالة الحالية للطلب لا تسمح بالإلغاء.'))
+                ->warning()
+                ->send();
+        }
     }
 }

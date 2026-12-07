@@ -207,6 +207,8 @@ class UserResource extends Resource
                         if ($newStatus === UserStatus::Suspended) {
                             $record->tokens()->delete();
                         }
+
+                        static::syncDriverProfile($record);
                     }),
             ])
             ->bulkActions([
@@ -266,5 +268,52 @@ class UserResource extends Resource
             'view' => Pages\ViewUser::route('/{record}'),
             'edit' => Pages\EditUser::route('/{record}/edit'),
         ];
+    }
+
+    /**
+     * مزامنة ملف السائق التشغيلي بأمان دون تصفير نوع المركبة أو حالة الجاهزية الميدانية.
+     */
+    public static function syncDriverProfile(User $user): void
+    {
+        $existing = \App\Models\DeliveryEmployee::query()
+            ->where('user_id', $user->id)
+            ->first();
+
+        if (! $user->hasRole(UserRole::Driver->value)) {
+            $existing?->update([
+                'is_active' => false,
+                'is_available' => false,
+            ]);
+
+            return;
+        }
+
+        $isActive = $user->status === UserStatus::Active;
+
+        if ($existing) {
+            $payload = [
+                'name' => $user->name,
+                'phone' => $user->phone,
+                'is_active' => $isActive,
+            ];
+
+            if (! $isActive) {
+                $payload['is_available'] = false;
+            }
+
+            $existing->update($payload);
+
+            return;
+        }
+
+        \App\Models\DeliveryEmployee::query()->create([
+            'user_id' => $user->id,
+            'name' => $user->name,
+            'phone' => $user->phone,
+            'employee_number' => 'DRV-'.str_pad((string) $user->id, 4, '0', STR_PAD_LEFT),
+            'vehicle_type' => 'دراجة نارية',
+            'is_available' => $isActive,
+            'is_active' => $isActive,
+        ]);
     }
 }

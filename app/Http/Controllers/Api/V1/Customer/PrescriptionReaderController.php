@@ -13,6 +13,7 @@ use App\Http\Requests\Customer\ReadPrescriptionUploadRequest;
 use App\Http\Resources\Customer\PrescriptionReadResource;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 
 /**
  * Prescription Reader Controller (standalone service).
@@ -24,10 +25,14 @@ class PrescriptionReaderController extends Controller
 {
     /**
      * Upload a prescription for reading (without creating an order).
+     * Scopes temporary filename by owner user ID to prevent cross-user IDOR.
      */
     public function upload(ReadPrescriptionUploadRequest $request): JsonResponse
     {
-        $filePath = $request->file('file')->store('temporary/prescriptions', 'public');
+        $file = $request->file('file');
+        $ext = $file->getClientOriginalExtension() ?: $file->extension() ?: 'bin';
+        $filename = sprintf('u%d_%s.%s', $request->user()->id, Str::random(32), $ext);
+        $filePath = $file->storeAs('temporary/prescriptions', $filename, 'public');
 
         return response()->json(['file_path' => $filePath]);
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Auth;
 
 use App\Models\User;
+use App\Support\YemenPhone;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 
@@ -94,9 +95,11 @@ class RegisterPharmacyRequest extends FormRequest
      */
     public function prepareForValidation(): void
     {
+        $rawPhone = $this->phone !== null ? Str::trim((string) $this->phone) : '';
+
         $this->merge([
             'name' => Str::trim($this->name),
-            'phone' => Str::trim($this->phone),
+            'phone' => $rawPhone !== '' ? YemenPhone::normalize($rawPhone) : '',
             'governorate' => Str::trim($this->governorate),
             'district' => Str::trim($this->district),
             'address' => Str::trim($this->address),

@@ -7,6 +7,7 @@ namespace App\Http\Requests\Customer;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 /**
  * Convert prescription reader results to order request.
@@ -30,12 +31,19 @@ class ReadPrescriptionConvertToOrderRequest extends FormRequest
     {
         return [
             'file_path' => ['required', 'string', function ($attribute, $value, $fail) {
-                // Check if the file exists in the temporary/prescriptions folder on the public disk.
-                if (! Storage::disk('public')->exists('temporary/prescriptions/'.basename($value))) {
-                    $fail('The file path is invalid.');
+                $filename = basename((string) $value);
+                $userId = $this->user()?->id;
+                $isOwnedFile = $userId !== null && str_starts_with($filename, "u{$userId}_");
+
+                if (! $isOwnedFile || ! Storage::disk('public')->exists('temporary/prescriptions/'.$filename)) {
+                    $fail('مسار ملف الوصفة غير صالح أو غير مصرح لك بالوصول إليه.');
                 }
             }],
-            'address_id' => ['nullable', 'integer', 'exists:customer_addresses,id'],
+            'address_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('customer_addresses', 'id')->where(fn ($q) => $q->where('user_id', $this->user()?->id)),
+            ],
         ];
     }
 

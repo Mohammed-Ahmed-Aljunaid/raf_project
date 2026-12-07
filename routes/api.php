@@ -59,6 +59,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/login', [AuthController::class, 'login']);
         Route::post('/logout', [AuthController::class, 'logout'])
             ->middleware('auth:sanctum');
+        Route::get('/me', [AuthController::class, 'me'])
+            ->middleware(['auth:sanctum', 'check.status']);
 
         // Password reset endpoints
         Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
@@ -86,14 +88,17 @@ Route::prefix('v1')->group(function () {
     Route::get('medicines/suggestions', [MedicineController::class, 'suggestions'])->name('medicines.suggestions');
     Route::get('catalog/drugs/search', [MedicineController::class, 'index'])->name('catalog.drugs.search');
     Route::apiResource('medicines', MedicineController::class)
-        ->except(['update', 'destroy']); // We'll implement these later if needed
+        ->only(['index', 'show']);
+    Route::middleware(['auth:sanctum', 'check.status', 'actor.role:admin,operations'])
+        ->post('medicines', [MedicineController::class, 'store'])
+        ->name('medicines.store');
 
     /*
     |----------------------------------------------------------
-    | Customer (تتطلب توكن + فحص حالة التنشيط)
+    | Customer (تتطلب توكن + فحص حالة التنشيط + دور العميل حصراً)
     |----------------------------------------------------------
     */
-    Route::middleware(['auth:sanctum', 'check.status'])->prefix('customer')->group(function () {
+    Route::middleware(['auth:sanctum', 'check.status', 'actor.role:customer'])->prefix('customer')->group(function () {
         // Profile
         Route::get('/profile', [CustomerProfileController::class, 'show']);
         Route::put('/profile', [CustomerProfileController::class, 'update']);
@@ -135,6 +140,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/orders/{order}/audit', [CustomerOrderController::class, 'audit']);
         Route::get('/orders/{order}/tracking', [CustomerOrderTrackingController::class, 'show']);
         Route::post('/orders/{order}/cancel', [CustomerOrderController::class, 'cancel']);
+        Route::post('/orders/{order}/resend-offers', [CustomerOrderController::class, 'resendOffers']);
         Route::post('/orders/{order}/refund-request', [CustomerOrderController::class, 'refundRequest']);
 
         // Order Bidding & Offer Selection (Spec Sections 10-12)
@@ -158,8 +164,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/complaints/{complaint}/timeline', [CustomerComplaintController::class, 'timeline']);
     });
 
-    // Direct Complaints & Disputes (SRA Section 12)
-    Route::middleware(['auth:sanctum', 'check.status'])->group(function () {
+    // Direct Complaints & Disputes (SRA Section 12 — User models only, isolated from Pharmacy IDs)
+    Route::middleware(['auth:sanctum', 'check.status', 'actor.role:user'])->group(function () {
         Route::post('/complaints', [CustomerComplaintController::class, 'store']);
         Route::post('/disputes', [CustomerComplaintController::class, 'store']);
         Route::post('/complaints/{complaint}/evidence', [CustomerComplaintController::class, 'attachEvidence']);
@@ -170,10 +176,10 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------
-    | Pharmacy (Require Sanctum Token & Status Check)
+    | Pharmacy (Require Sanctum Token, Pharmacy Model & Status Check)
     |----------------------------------------------------------
     */
-    Route::middleware(['auth:sanctum', 'check.status'])->prefix('pharmacy')->group(function () {
+    Route::middleware(['auth:sanctum', 'check.status', 'actor.role:pharmacy'])->prefix('pharmacy')->group(function () {
         // Profile & Basic Info (Accessible to newly registered and under_review pharmacies)
         Route::get('/profile', [PharmacyProfileController::class, 'show']);
         Route::put('/profile', [PharmacyProfileController::class, 'update']);
@@ -203,35 +209,41 @@ Route::prefix('v1')->group(function () {
 
     /*
     |----------------------------------------------------------
-    | Delivery Tasks (Require Sanctum Token & Active Driver Check)
+    | Delivery Tasks (Require Sanctum Token & Role/Actor Isolation)
     |----------------------------------------------------------
     */
-    Route::middleware(['auth:sanctum', 'check.status'])->prefix('delivery-tasks')->group(function () {
-        // Driver Assigned Tasks
-        Route::get('/assigned', [DeliveryTaskController::class, 'assigned'])->name('delivery-tasks.assigned');
+    Route::middleware(['auth:sanctum', 'check.status', 'actor.role:user'])->prefix('delivery-tasks')->group(function () {
+        // Driver Assigned Tasks & Live Geolocation
+        Route::middleware('actor.role:driver')->group(function () {
+            Route::get('/assigned', [DeliveryTaskController::class, 'assigned'])->name('delivery-tasks.assigned');
+            Route::post('/{delivery_task}/location', [DeliveryTaskController::class, 'updateLocation'])->name('delivery-tasks.update-location');
+        });
 
-        // Dispatcher / Management
-        Route::post('/', [DeliveryTaskController::class, 'store'])->name('delivery-tasks.store');
-        Route::get('/{delivery_task}', [DeliveryTaskController::class, 'show'])->name('delivery-tasks.show');
+        // Dispatcher / Operations Task Assignment
+        Route::middleware('actor.role:dispatcher,operations,admin')->group(function () {
+            Route::post('/', [DeliveryTaskController::class, 'store'])->name('delivery-tasks.store');
+        });
 
-        // Driver Pickup Wizard & Issue Reporting (Spec Section 13)
-        Route::post('/medicines/{medicineId}/verify', [DeliveryTaskController::class, 'verifyMedicineItem'])->name('delivery-tasks.verify-medicine');
-        Route::post('/medicines/{medicineId}/report-issue', [DeliveryTaskController::class, 'reportPickupIssue'])->name('delivery-tasks.report-issue');
-        Route::post('/pickups/{pickupId}/complete', [DeliveryTaskController::class, 'completePickupStop'])->name('delivery-tasks.complete-pickup');
+        // Task Details (Assigned Driver, Order Customer, or Staff — ownership enforced in controller)
+        Route::middleware('actor.role:driver,customer,dispatcher,operations,admin,support')->group(function () {
+            Route::get('/{delivery_task}', [DeliveryTaskController::class, 'show'])->name('delivery-tasks.show');
+        });
 
-        // Driver Live Location Ingestion (Spec Section 13 & FR-057)
-        Route::post('/{delivery_task}/location', [DeliveryTaskController::class, 'updateLocation'])->name('delivery-tasks.update-location');
-
-        // Customer Delivery Verification (OTP)
-        Route::post('/{delivery_task}/confirm-delivery', [DeliveryTaskController::class, 'confirmDelivery'])->name('delivery-tasks.confirm-delivery');
+        // Driver Pickup Wizard, Issue Reporting & Final OTP Delivery
+        Route::middleware('actor.role:driver,dispatcher,operations,admin')->group(function () {
+            Route::post('/medicines/{medicineId}/verify', [DeliveryTaskController::class, 'verifyMedicineItem'])->name('delivery-tasks.verify-medicine');
+            Route::post('/medicines/{medicineId}/report-issue', [DeliveryTaskController::class, 'reportPickupIssue'])->name('delivery-tasks.report-issue');
+            Route::post('/pickups/{pickupId}/complete', [DeliveryTaskController::class, 'completePickupStop'])->name('delivery-tasks.complete-pickup');
+            Route::post('/{delivery_task}/confirm-delivery', [DeliveryTaskController::class, 'confirmDelivery'])->name('delivery-tasks.confirm-delivery');
+        });
     });
 
     /*
     |----------------------------------------------------------
-    | Operations & Dispatch Management (Require Sanctum Token)
+    | Operations & Dispatch Management (Require Operations or Admin Role)
     |----------------------------------------------------------
     */
-    Route::middleware(['auth:sanctum', 'check.status'])->prefix('operations')->group(function () {
+    Route::middleware(['auth:sanctum', 'check.status', 'actor.role:operations,admin'])->prefix('operations')->group(function () {
         Route::post('/orders/{order}/re-fulfill', [\App\Http\Controllers\Api\V1\Operations\OperationsOrderController::class, 'reFulfill']);
     });
 });

@@ -40,9 +40,10 @@ class ProcessWalletTransactionRequest extends FormRequest
     {
         // Ensure amount is a float with two decimal places? We'll let the model casting handle it.
         // But we can round to two decimals if needed.
-        if ($this->has('amount')) {
+        $rawAmount = $this->input('amount');
+        if ($this->has('amount') && is_numeric($rawAmount)) {
             $this->merge([
-                'amount' => round($this->input('amount'), 2),
+                'amount' => round((float) $rawAmount, 2),
             ]);
         }
     }

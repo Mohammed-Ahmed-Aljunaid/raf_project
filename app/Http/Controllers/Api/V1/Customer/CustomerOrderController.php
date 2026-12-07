@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api\V1\Customer;
 
 use App\Actions\Customer\CancelOrderAction;
 use App\Actions\Customer\CreateCustomerOrderAction;
+use App\Actions\Customer\ResendExpiredOrderAction;
 use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Customer\CancelOrderRequest;
@@ -15,6 +16,7 @@ use App\Http\Resources\Customer\OrderDetailResource;
 use App\Http\Resources\Customer\OrderItemResource;
 use App\Http\Resources\Customer\OrderSummaryResource;
 use App\Models\Order;
+use App\Models\OrderAudit;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -142,13 +144,53 @@ class CustomerOrderController extends Controller
         if (! $isDeliveredOrCompleted) {
             return ApiResponse::error(
                 'يمكن تقديم طلب الاسترداد فقط للطلبات المستلمة أو المكتملة.',
+                null,
                 400
             );
         }
+
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        OrderAudit::create([
+            'order_id' => $order->id,
+            'user_id' => $request->user()->id,
+            'actor_role' => 'customer',
+            'action' => 'refund_requested',
+            'from_status' => $order->status?->value,
+            'to_status' => $order->status?->value,
+            'description' => 'تقدم العميل بطلب استرداد مالي للطلب للمراجعة من فريق الدعم.',
+            'changes' => [
+                'reason' => $validated['reason'] ?? null,
+            ],
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+        ]);
 
         return ApiResponse::success([
             'order_id' => $order->id,
             'status' => 'refund_requested',
         ], 'تم تقديم طلب الاسترداد بنجاح وسيتم مراجعته من قبل فريق الدعم.', 202);
+    }
+
+    /**
+     * Resend an expired or unconfirmed order as a fresh bidding request.
+     */
+    public function resendOffers(Request $request, Order $order, ResendExpiredOrderAction $action): JsonResponse
+    {
+        abort_if(
+            $order->customer_id !== $request->user()->id,
+            403,
+            'غير مصرح لك بإعادة إرسال هذا الطلب.'
+        );
+
+        $newOrder = $action->execute($order, $request->user());
+
+        return ApiResponse::success(
+            new OrderDetailResource($newOrder),
+            'تمت إعادة إرسال الطلب إلى الصيدليات المجاورة بنجاح لاستقبال عروض جديدة.',
+            201
+        );
     }
 }

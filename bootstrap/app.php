@@ -22,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'check.status' => \App\Http\Middleware\CheckUserStatus::class,
             'pharmacy.approved' => \App\Http\Middleware\EnsurePharmacyIsApproved::class,
+            'actor.role' => \App\Http\Middleware\EnsureActorRole::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

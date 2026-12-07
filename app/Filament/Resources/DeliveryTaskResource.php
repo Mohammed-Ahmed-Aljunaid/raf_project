@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Filament\Resources;
 
 use App\Enums\DeliveryTaskStatus;
+use App\Enums\OrderStatus;
 use App\Filament\Resources\DeliveryTaskResource\Pages;
 use App\Models\DeliveryEmployee;
 use App\Models\DeliveryTask;
@@ -18,6 +19,7 @@ use Filament\Resources\Resource;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\DB;
 
 /**
  * DeliveryTaskResource
@@ -167,56 +169,8 @@ class DeliveryTaskResource extends Resource
                     ->icon('heroicon-o-arrows-right-left')
                     ->color('warning')
                     ->visible(fn (DeliveryTask $record): bool => ! in_array($record->status, [DeliveryTaskStatus::Delivered, DeliveryTaskStatus::Cancelled], true))
-                    ->form([
-                        Forms\Components\Select::make('new_employee_id')
-                            ->label('اختر السائق البديل')
-                            ->options(DeliveryEmployee::query()->where('is_active', true)->pluck('name', 'id'))
-                            ->searchable()
-                            ->required(),
-
-                        Forms\Components\Textarea::make('reassignment_reason')
-                            ->label('سبب إعادة التوجيه والإسناد')
-                            ->placeholder('دوّن سبب تغيير السائق (تعطل دراجة، تأخر، ظرف طارئ ميداني)...')
-                            ->required(),
-                    ])
-                    ->action(function (DeliveryTask $record, array $data): void {
-                        $oldDriver = $record->deliveryEmployee?->name ?? 'غير محدد';
-                        $oldEmployee = $record->deliveryEmployee;
-                        $newEmployee = DeliveryEmployee::query()->findOrFail($data['new_employee_id']);
-
-                        // تحرير السائق السابق
-                        $oldEmployee?->update(['is_available' => true]);
-
-                        // حجز السائق الجديد
-                        $newEmployee->update(['is_available' => false]);
-
-                        $record->update([
-                            'delivery_employee_id' => $newEmployee->id,
-                        ]);
-
-                        // توثيق إعادة الإسناد في سجل التدقيق
-                        if ($record->order_id) {
-                            OrderAudit::query()->create([
-                                'order_id' => $record->order_id,
-                                'user_id' => auth()->id(),
-                                'action' => 'driver_reassigned',
-                                'description' => "تمت إعادة إسناد المهمة من السائق ({$oldDriver}) إلى السائق ({$newEmployee->name}). السبب: {$data['reassignment_reason']}",
-                                'changes' => [
-                                    'old_driver' => $oldDriver,
-                                    'new_driver' => $newEmployee->name,
-                                    'reason' => $data['reassignment_reason'],
-                                ],
-                                'ip_address' => request()->ip(),
-                                'user_agent' => request()->userAgent(),
-                            ]);
-                        }
-
-                        Notification::make()
-                            ->title('تمت إعادة إسناد المهمة بنجاح')
-                            ->body("تم تحويل المهمة من ({$oldDriver}) إلى السائق ({$newEmployee->name}). السبب: {$data['reassignment_reason']}")
-                            ->success()
-                            ->send();
-                    }),
+                    ->form(fn (DeliveryTask $record): array => static::getReassignDriverFormSchema($record))
+                    ->action(fn (DeliveryTask $record, array $data) => static::performReassignDriver($record, $data)),
 
                 // زر معالجة بلاغ مشكلة الاستلام (البند 53 و 54)
                 Tables\Actions\Action::make('resolveProblem')
@@ -224,55 +178,8 @@ class DeliveryTaskResource extends Resource
                     ->icon('heroicon-o-check-badge')
                     ->color('success')
                     ->visible(fn (DeliveryTask $record): bool => $record->status === DeliveryTaskStatus::ProblemReported)
-                    ->form([
-                        Forms\Components\Radio::make('resolution_decision')
-                            ->label('قرار موزع السائقين')
-                            ->options([
-                                'retry_pickup' => 'تم استبدال الصنف بالصيدلية - مواصلة السائق للاستلام',
-                                'exclude_stop' => 'استبعاد هذه المحطة ومواصلة باقي الرحلة',
-                                'out_for_delivery' => 'تم حل المشكلة وتوجيه السائق نحو العميل',
-                            ])
-                            ->default('retry_pickup')
-                            ->required(),
-
-                        Forms\Components\Textarea::make('resolution_notes')
-                            ->label('ملاحظات الحل والمتابعة الميدانية')
-                            ->required(),
-                    ])
-                    ->action(function (DeliveryTask $record, array $data): void {
-                        $newStatus = match ($data['resolution_decision']) {
-                            'retry_pickup' => DeliveryTaskStatus::Assigned,
-                            'exclude_stop' => DeliveryTaskStatus::PickupConfirmed,
-                            'out_for_delivery' => DeliveryTaskStatus::OutForDelivery,
-                        };
-
-                        $record->update([
-                            'status' => $newStatus,
-                        ]);
-
-                        // توثيق حل المشكلة في سجل التدقيق
-                        if ($record->order_id) {
-                            OrderAudit::query()->create([
-                                'order_id' => $record->order_id,
-                                'user_id' => auth()->id(),
-                                'action' => 'delivery_problem_resolved',
-                                'description' => 'تمت معالجة بلاغ استلام المهمة بقرار: '.$data['resolution_decision'],
-                                'changes' => [
-                                    'decision' => $data['resolution_decision'],
-                                    'notes' => $data['resolution_notes'],
-                                    'new_task_status' => $newStatus->value,
-                                ],
-                                'ip_address' => request()->ip(),
-                                'user_agent' => request()->userAgent(),
-                            ]);
-                        }
-
-                        Notification::make()
-                            ->title('تمت معالجة بلاغ الاستلام بنجاح')
-                            ->body('تم تحديث حالة المهمة وتوجيه السائق ميدانياً.')
-                            ->success()
-                            ->send();
-                    }),
+                    ->form(static::getResolveProblemFormSchema())
+                    ->action(fn (DeliveryTask $record, array $data) => static::performResolveProblem($record, $data)),
             ]);
     }
 
@@ -454,5 +361,158 @@ class DeliveryTaskResource extends Resource
             'view' => Pages\ViewDeliveryTask::route('/{record}'),
             'edit' => Pages\EditDeliveryTask::route('/{record}/edit'),
         ];
+    }
+
+    /**
+     * @return array<int, Forms\Components\Component>
+     */
+    public static function getReassignDriverFormSchema(?DeliveryTask $record = null): array
+    {
+        return [
+            Forms\Components\Select::make('new_employee_id')
+                ->label('اختر السائق البديل')
+                ->options(fn () => DeliveryEmployee::query()
+                    ->where('is_active', true)
+                    ->when($record?->delivery_employee_id, fn ($q, $currentId) => $q->where('id', '!=', $currentId))
+                    ->pluck('name', 'id')
+                )
+                ->searchable()
+                ->required(),
+
+            Forms\Components\Textarea::make('reassignment_reason')
+                ->label('سبب إعادة التوجيه والإسناد')
+                ->placeholder('دوّن سبب تغيير السائق (تعطل دراجة، تأخر، ظرف طارئ ميداني)...')
+                ->required(),
+        ];
+    }
+
+    /**
+     * @return array<int, Forms\Components\Component>
+     */
+    public static function getResolveProblemFormSchema(): array
+    {
+        return [
+            Forms\Components\Radio::make('resolution_decision')
+                ->label('قرار موزع السائقين')
+                ->options([
+                    'retry_pickup' => 'تم استبدال الصنف بالصيدلية - مواصلة السائق للاستلام',
+                    'exclude_stop' => 'استبعاد هذه المحطة ومواصلة باقي الرحلة',
+                    'out_for_delivery' => 'تم حل المشكلة وتوجيه السائق نحو العميل',
+                ])
+                ->default('retry_pickup')
+                ->required(),
+
+            Forms\Components\Textarea::make('resolution_notes')
+                ->label('ملاحظات الحل والمتابعة الميدانية')
+                ->required(),
+        ];
+    }
+
+    public static function performReassignDriver(DeliveryTask $record, array $data): void
+    {
+        DB::transaction(function () use ($record, $data): void {
+            $oldEmployee = $record->deliveryEmployee;
+            $oldDriver = $oldEmployee?->name ?? 'غير محدد';
+            $newEmployee = DeliveryEmployee::query()->findOrFail($data['new_employee_id']);
+
+            if ($oldEmployee && $oldEmployee->id !== $newEmployee->id) {
+                $oldEmployee->update(['is_available' => true]);
+            }
+
+            $newEmployee->update(['is_available' => false]);
+
+            $record->update([
+                'delivery_employee_id' => $newEmployee->id,
+            ]);
+
+            $orderStatus = $record->order?->status?->value;
+            if ($record->order_id) {
+                OrderAudit::query()->create([
+                    'order_id' => $record->order_id,
+                    'user_id' => auth()->id(),
+                    'actor_role' => 'dispatcher',
+                    'action' => 'driver_reassigned',
+                    'from_status' => $orderStatus,
+                    'to_status' => $orderStatus,
+                    'description' => "تمت إعادة إسناد المهمة من السائق ({$oldDriver}) إلى السائق ({$newEmployee->name}). السبب: {$data['reassignment_reason']}",
+                    'changes' => [
+                        'old_driver' => $oldDriver,
+                        'old_employee_id' => $oldEmployee?->id,
+                        'new_driver' => $newEmployee->name,
+                        'new_employee_id' => $newEmployee->id,
+                        'reason' => $data['reassignment_reason'],
+                    ],
+                    'ip_address' => request()?->ip(),
+                    'user_agent' => request()?->userAgent(),
+                ]);
+            }
+
+            Notification::make()
+                ->title('تمت إعادة إسناد المهمة بنجاح')
+                ->body("تم تحويل المهمة من ({$oldDriver}) إلى السائق ({$newEmployee->name}). السبب: {$data['reassignment_reason']}")
+                ->success()
+                ->send();
+        });
+    }
+
+    public static function performResolveProblem(DeliveryTask $record, array $data): void
+    {
+        DB::transaction(function () use ($record, $data): void {
+            $newStatus = match ($data['resolution_decision']) {
+                'retry_pickup' => DeliveryTaskStatus::Assigned,
+                'exclude_stop' => DeliveryTaskStatus::PickupConfirmed,
+                'out_for_delivery' => DeliveryTaskStatus::OutForDelivery,
+            };
+
+            $taskUpdates = ['status' => $newStatus];
+            if ($newStatus === DeliveryTaskStatus::PickupConfirmed) {
+                $taskUpdates['pickup_completed_at'] = $record->pickup_completed_at ?? now();
+            } elseif ($newStatus === DeliveryTaskStatus::OutForDelivery) {
+                $taskUpdates['pickup_completed_at'] = $record->pickup_completed_at ?? now();
+                $taskUpdates['out_for_delivery_at'] = $record->out_for_delivery_at ?? now();
+            }
+
+            $oldTaskStatus = $record->status instanceof DeliveryTaskStatus ? $record->status->value : (string) $record->status;
+            $record->update($taskUpdates);
+
+            $order = $record->order;
+            $fromOrderStatus = $order?->status instanceof OrderStatus ? $order->status->value : ($order?->status ? (string) $order->status : null);
+            $targetOrderStatus = $newStatus === DeliveryTaskStatus::OutForDelivery
+                ? OrderStatus::OutForDelivery
+                : OrderStatus::Processing;
+
+            if ($order) {
+                $orderUpdates = ['status' => $targetOrderStatus];
+                if ($targetOrderStatus === OrderStatus::OutForDelivery && ! $order->picked_up_at) {
+                    $orderUpdates['picked_up_at'] = now();
+                }
+                $order->update($orderUpdates);
+
+                OrderAudit::query()->create([
+                    'order_id' => $order->id,
+                    'user_id' => auth()->id(),
+                    'actor_role' => 'dispatcher',
+                    'action' => 'delivery_problem_resolved',
+                    'from_status' => $fromOrderStatus,
+                    'to_status' => $targetOrderStatus->value,
+                    'description' => 'تمت معالجة بلاغ استلام المهمة بقرار: '.$data['resolution_decision'],
+                    'changes' => [
+                        'decision' => $data['resolution_decision'],
+                        'notes' => $data['resolution_notes'],
+                        'old_task_status' => $oldTaskStatus,
+                        'new_task_status' => $newStatus->value,
+                        'new_order_status' => $targetOrderStatus->value,
+                    ],
+                    'ip_address' => request()?->ip(),
+                    'user_agent' => request()?->userAgent(),
+                ]);
+            }
+
+            Notification::make()
+                ->title('تمت معالجة بلاغ الاستلام بنجاح')
+                ->body('تم تحديث حالة المهمة والطلب وتوجيه السائق ميدانياً.')
+                ->success()
+                ->send();
+        });
     }
 }

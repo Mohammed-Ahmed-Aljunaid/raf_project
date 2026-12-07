@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\UserRole;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateMedicineRequest extends FormRequest
@@ -11,8 +13,12 @@ class UpdateMedicineRequest extends FormRequest
      */
     public function authorize(): bool
     {
-        // Only admins can update medicines (checked via middleware/policy)
-        return true; // Authorization handled at gate/policy level
+        $user = $this->user();
+
+        return $user instanceof User && $user->hasAnyRole([
+            UserRole::Admin->value,
+            UserRole::Operations->value,
+        ]);
     }
 
     /**

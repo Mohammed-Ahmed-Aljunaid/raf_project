@@ -36,6 +36,14 @@ class MedicineResource extends JsonResource
             'image_url' => $this->image_url,
             'thumb_url' => $this->thumb_url,
             'is_active' => (bool) $this->is_active,
+            'available_forms' => $this->when(
+                $this->resource->getAttribute('available_forms_payload') !== null,
+                fn () => $this->resource->getAttribute('available_forms_payload')
+            ),
+            'alternatives' => $this->when(
+                $this->resource->getAttribute('alternatives_payload') !== null,
+                fn () => $this->resource->getAttribute('alternatives_payload')
+            ),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

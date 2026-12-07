@@ -47,9 +47,15 @@ class RefundPaymentRequest extends FormRequest
      */
     public function rules(): array
     {
+        $maxAmount = $this->getPaymentAmount();
+        $amountRules = ['sometimes', 'numeric', 'min:0.01'];
+        if ($maxAmount !== null) {
+            $amountRules[] = 'max:'.$maxAmount;
+        }
+
         return [
             'payment_id' => ['required', 'integer', 'exists:payments,id'],
-            'amount' => ['sometimes', 'numeric', 'min:0.01', 'max:'.$this->getPaymentAmount()], // Can't refund more than the payment amount
+            'amount' => $amountRules, // Can't refund more than the payment amount
             'reason' => ['sometimes', 'string', 'max:500'],
             // For wallet refunds, we might need to specify the wallet
             'wallet_id' => ['sometimes', 'integer', 'exists:wallets,id'],
@@ -62,13 +68,13 @@ class RefundPaymentRequest extends FormRequest
     protected function getPaymentAmount(): ?float
     {
         $paymentId = $this->input('payment_id');
-        if (! $paymentId) {
+        if (! $paymentId || ! is_numeric($paymentId)) {
             return null;
         }
 
-        $payment = Payment::find($paymentId);
+        $payment = Payment::find((int) $paymentId);
 
-        return $payment ? $payment->amount : null;
+        return $payment !== null ? (float) $payment->amount : null;
     }
 
     /**

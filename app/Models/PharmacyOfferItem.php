@@ -24,6 +24,7 @@ class PharmacyOfferItem extends Model
     protected $fillable = [
         'pharmacy_offer_id',
         'medicine_id',
+        'medicine_name',
         'availability_status',
         'available_quantity',
         'unit_price',

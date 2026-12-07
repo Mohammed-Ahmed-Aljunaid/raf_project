@@ -278,4 +278,47 @@ class Order extends Model
             OrderStatus::Delivered,
         ], true);
     }
+
+    /**
+     * Generate the next sequential order number (ORD-0001, ORD-0002, ...).
+     *
+     * Ignores legacy timestamp-based or multi-segment order numbers so new
+     * sequential numbering starts cleanly at ORD-0001 without altering old rows.
+     */
+    public static function generateNextOrderNumber(): string
+    {
+        $latestSequential = self::withTrashed()
+            ->where('order_number', '>=', 'ORD-0')
+            ->where('order_number', '<', 'ORD-:')
+            ->where('order_number', 'not like', 'ORD-%-%')
+            ->orderByRaw('LENGTH(order_number) DESC')
+            ->orderByDesc('order_number')
+            ->lockForUpdate()
+            ->value('order_number');
+
+        $nextSequence = 1;
+        if (is_string($latestSequential) && preg_match('/^ORD-(\d+)$/', $latestSequential, $matches) === 1) {
+            $nextSequence = ((int) $matches[1]) + 1;
+        } else {
+            $maxNumeric = self::withTrashed()
+                ->where('order_number', '>=', 'ORD-0')
+                ->where('order_number', '<', 'ORD-:')
+                ->where('order_number', 'not like', 'ORD-%-%')
+                ->lockForUpdate()
+                ->pluck('order_number')
+                ->map(fn (mixed $num): int => (is_string($num) && preg_match('/^ORD-(\d+)$/', $num, $m) === 1) ? (int) $m[1] : 0)
+                ->max();
+
+            if (is_int($maxNumeric) && $maxNumeric > 0) {
+                $nextSequence = $maxNumeric + 1;
+            }
+        }
+
+        do {
+            $candidate = 'ORD-'.str_pad((string) $nextSequence, 4, '0', STR_PAD_LEFT);
+            $nextSequence++;
+        } while (self::withTrashed()->where('order_number', $candidate)->exists());
+
+        return $candidate;
+    }
 }

@@ -18,6 +18,7 @@ use Filament\Resources\Resource;
 use Filament\Support\Enums\FontWeight;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -176,45 +177,8 @@ class ComplaintResource extends Resource
                     ->icon('heroicon-o-scale')
                     ->color('success')
                     ->visible(fn (Complaint $record): bool => in_array($record->status, [ComplaintStatus::Open, ComplaintStatus::InProgress], true))
-                    ->form([
-                        Forms\Components\Radio::make('resolution')
-                            ->label('قرار موظف الدعم والتحكيم')
-                            ->options([
-                                'full_refund' => 'اعتماد استرداد مالي كامل للمحفظة (ثبوت تلف أو خطأ الدواء)',
-                                'partial_refund' => 'استرداد مالي جزئي لقيمة الصنف الناقص',
-                                'resupply_order' => 'إصدار أمر إعادة تزويد وتوصيل صنف بديل (Resupply)',
-                                'reject_unjustified' => 'رفض الشكوى لعدم ثبوت الخلل ومطابقة فحص السائق',
-                                'insurance_adjustment' => 'تسوية وتسليم مطالبة التأمين الطبي',
-                            ])
-                            ->default('full_refund')
-                            ->required(),
-
-                        Forms\Components\TextInput::make('refund_amount')
-                            ->label('مبلغ التعويض المسترد للعميل (بالريال اليمني)')
-                            ->numeric()
-                            ->prefix('ر.ي')
-                            ->placeholder('0.00'),
-
-                        Forms\Components\Textarea::make('resolution_notes')
-                            ->label('مبررات القرار والرسالة التوضيحية للعميل')
-                            ->placeholder('دوّن نتيجة التحقيق ومطابقة فحص السائق والقرار المتخذ...')
-                            ->required(),
-                    ])
-                    ->action(function (Complaint $record, array $data): void {
-                        app(\App\Actions\Support\ResolveComplaintDisputeAction::class)->execute(
-                            complaint: $record,
-                            staffUser: auth()->user(),
-                            resolution: $data['resolution'],
-                            refundAmount: ! empty($data['refund_amount']) ? (float) $data['refund_amount'] : null,
-                            notes: $data['resolution_notes'],
-                        );
-
-                        Notification::make()
-                            ->title('تم فض النزاع واعتماد القرار بنجاح')
-                            ->body('تم تسجيل قرار الدعم والتعويض وتحديث حالة التذكرة إلى تم الحل.')
-                            ->success()
-                            ->send();
-                    }),
+                    ->form(static::getResolveDisputeFormSchema())
+                    ->action(fn (Complaint $record, array $data) => static::performResolveDispute($record, $data)),
 
                 // زر إغلاق التذكرة
                 Tables\Actions\Action::make('closeTicket')
@@ -223,13 +187,7 @@ class ComplaintResource extends Resource
                     ->color('gray')
                     ->visible(fn (Complaint $record): bool => $record->status === ComplaintStatus::Resolved)
                     ->requiresConfirmation()
-                    ->action(function (Complaint $record): void {
-                        $record->update(['status' => ComplaintStatus::Closed]);
-
-                        Notification::make()
-                            ->title('تم إغلاق التذكرة بنجاح')
-                            ->send();
-                    }),
+                    ->action(fn (Complaint $record) => static::performCloseTicket($record)),
             ]);
     }
 
@@ -298,9 +256,39 @@ class ComplaintResource extends Resource
 
                         Infolists\Components\RepeatableEntry::make('evidence_files')
                             ->label('ملفات وصور الإثبات المرفقة')
+                            ->getStateUsing(function (Complaint $record): array {
+                                return collect($record->evidence_files ?? [])->map(function (mixed $item): array {
+                                    if (is_array($item)) {
+                                        $path = $item['path'] ?? null;
+
+                                        return [
+                                            'file_name' => $item['file_name'] ?? $item['name'] ?? ($path ? basename((string) $path) : 'ملف مرفق'),
+                                            'file_url' => $path ? Storage::disk('public')->url((string) $path) : null,
+                                        ];
+                                    }
+
+                                    $path = (string) $item;
+
+                                    return [
+                                        'file_name' => basename($path),
+                                        'file_url' => Storage::disk('public')->url($path),
+                                    ];
+                                })->values()->all();
+                            })
                             ->schema([
                                 Infolists\Components\TextEntry::make('file_name')
-                                    ->label('اسم الملف')
+                                    ->label('ملف الإثبات')
+                                    ->icon('heroicon-o-paper-clip')
+                                    ->url(function (Infolists\Components\TextEntry $component): ?string {
+                                        $itemState = $component->getContainer()->getState();
+
+                                        return is_array($itemState) ? ($itemState['file_url'] ?? null) : null;
+                                    }, true)
+                                    ->color(function (Infolists\Components\TextEntry $component): string {
+                                        $itemState = $component->getContainer()->getState();
+
+                                        return is_array($itemState) && ! empty($itemState['file_url']) ? 'primary' : 'gray';
+                                    })
                                     ->placeholder('صورة العبوة أو الوصفة'),
                             ])
                             ->placeholder('لا توجد مرفقات إضافية')
@@ -353,5 +341,85 @@ class ComplaintResource extends Resource
             'view' => Pages\ViewComplaint::route('/{record}'),
             'edit' => Pages\EditComplaint::route('/{record}/edit'),
         ];
+    }
+
+    /**
+     * نموذج اتخاذ قرار فض النزاع الموحد للجدول وصفحة التفاصيل.
+     *
+     * @return array<int, Forms\Components\Component>
+     */
+    public static function getResolveDisputeFormSchema(): array
+    {
+        return [
+            Forms\Components\Radio::make('resolution')
+                ->label('قرار موظف الدعم والتحكيم')
+                ->options([
+                    'full_refund' => 'اعتماد استرداد مالي كامل للمحفظة (ثبوت تلف أو خطأ الدواء)',
+                    'partial_refund' => 'استرداد مالي جزئي لقيمة الصنف الناقص',
+                    'resupply_order' => 'إصدار أمر إعادة تزويد وتوصيل صنف بديل (Resupply)',
+                    'reject_unjustified' => 'رفض الشكوى لعدم ثبوت الخلل ومطابقة فحص السائق',
+                ])
+                ->default('full_refund')
+                ->required(),
+
+            Forms\Components\TextInput::make('refund_amount')
+                ->label('مبلغ التعويض المسترد للعميل (بالريال اليمني)')
+                ->numeric()
+                ->minValue(0)
+                ->prefix('ر.ي')
+                ->placeholder('0.00'),
+
+            Forms\Components\Textarea::make('resolution_notes')
+                ->label('مبررات القرار والرسالة التوضيحية للعميل')
+                ->placeholder('دوّن نتيجة التحقيق ومطابقة فحص السائق والقرار المتخذ...')
+                ->required(),
+        ];
+    }
+
+    public static function performResolveDispute(Complaint $record, array $data): void
+    {
+        app(\App\Actions\Support\ResolveComplaintDisputeAction::class)->execute(
+            complaint: $record,
+            staffUser: auth()->user(),
+            resolution: $data['resolution'],
+            refundAmount: ! empty($data['refund_amount']) ? (float) $data['refund_amount'] : null,
+            notes: $data['resolution_notes'],
+        );
+
+        $record->refresh();
+
+        Notification::make()
+            ->title('تم فض النزاع واعتماد القرار بنجاح')
+            ->body('تم تسجيل قرار الدعم والتعويض وتحديث حالة التذكرة إلى تم الحل.')
+            ->success()
+            ->send();
+    }
+
+    public static function performCloseTicket(Complaint $record): void
+    {
+        $fromStatus = $record->status instanceof ComplaintStatus ? $record->status->value : (string) $record->status;
+        $record->update(['status' => ComplaintStatus::Closed]);
+
+        if ($record->order_id) {
+            OrderAudit::query()->create([
+                'order_id' => $record->order_id,
+                'user_id' => auth()->id(),
+                'actor_role' => 'support',
+                'action' => 'complaint_closed',
+                'from_status' => $fromStatus,
+                'to_status' => ComplaintStatus::Closed->value,
+                'description' => "تم إغلاق وأرشفة تذكرة الشكوى رقم {$record->id}.",
+                'changes' => [
+                    'complaint_id' => $record->id,
+                    'status' => ComplaintStatus::Closed->value,
+                ],
+                'ip_address' => request()?->ip(),
+                'user_agent' => request()?->userAgent(),
+            ]);
+        }
+
+        Notification::make()
+            ->title('تم إغلاق التذكرة بنجاح')
+            ->send();
     }
 }

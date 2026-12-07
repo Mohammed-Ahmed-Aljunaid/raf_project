@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\DosageForm;
 use App\Models\Medicine;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -37,7 +38,7 @@ class PrescriptionAiVisionService
         }
 
         $apiKey = config('services.gemini.key') ?: env('GEMINI_API_KEY');
-        $model = config('services.gemini.model') ?: env('GEMINI_MODEL', 'gemini-3.5-flash');
+        $model = config('services.gemini.model') ?: env('GEMINI_MODEL', 'gemini-3.8-flash');
 
         // إذا كان مفتاح Gemini متوفراً، نستدعي محرك الذكاء الاصطناعي البصري
         if (! empty($apiKey)) {
@@ -80,7 +81,7 @@ For each medication, extract:
 - confidence: Float score between 0.0 and 1.0 representing legibility and certainty of the name
 - concentration: Strength/dosage (e.g., "500 mg", "1g", "100 mg/5ml") or null if not specified
 - concentration_confidence: Float score 0.0 to 1.0
-- form: Dosage form in Arabic or English ("أقراص", "كبسولات", "شراب", "حقن", "قطرة", "مرهم", "بخاخ" / "Tablet", "Capsule", "Syrup", "Injection", "Drops", "Ointment", "Inhaler")
+- form: Exact pharmaceutical dosage form ONLY if identifiable from prescription cues/abbreviations ("Tablet", "Capsule", "Syrup", "Suspension", "Injection", "Drops", "Cream", "Ointment", "Gel", "Inhaler", "Suppository", "Powder", "Patch"). Do NOT blindly guess "Tablet" when the prescription does not indicate it — return null and lower form_confidence if uncertain.
 - form_confidence: Float score 0.0 to 1.0
 - quantity: Integer count of boxes or units prescribed (default 1)
 - quantity_confidence: Float score 0.0 to 1.0
@@ -173,11 +174,13 @@ PROMPT;
     }
 
     /**
-     * مطابقة الأدوية المستخرجة مع كتالوج أدوية المنصة.
+     * مطابقة الأدوية المستخرجة مع كتالوج أدوية المنصة واسترجاع كافة الأشكال والتراكيز المتوفرة للدواء.
      */
     protected function matchWithCatalog(array $medications): array
     {
-        $allCatalog = Medicine::query()->where('is_active', true)->get(['id', 'name', 'active_ingredient', 'dosage_form', 'max_price']);
+        $allCatalog = Medicine::query()
+            ->where('is_active', true)
+            ->get(['id', 'name', 'active_ingredient', 'concentration', 'dosage_form', 'max_price']);
 
         $matched = [];
         foreach ($medications as $med) {
@@ -186,44 +189,141 @@ PROMPT;
                 continue;
             }
 
-            $matchedMed = null;
-            $bestSimilarity = 0;
+            $rawAiForm = trim((string) ($med['form'] ?? ''));
+            $aiNormalizedForm = DosageForm::normalize($rawAiForm) ?? DosageForm::normalize($name);
+            $aiConcentration = trim((string) ($med['concentration'] ?? ''));
 
+            $candidates = [];
             foreach ($allCatalog as $cat) {
-                // فحص التطابق الدقيق أو الجزئي
-                if (strcasecmp($name, $cat->name) === 0) {
-                    $matchedMed = $cat;
-                    $bestSimilarity = 1.0;
-                    break;
+                $catName = trim((string) $cat->name);
+                $catIngredient = trim((string) ($cat->active_ingredient ?? ''));
+                $score = 0.0;
+
+                if (strcasecmp($name, $catName) === 0 || ($catIngredient !== '' && strcasecmp($name, $catIngredient) === 0)) {
+                    $score = 1.0;
+                } elseif (
+                    stripos($catName, $name) !== false
+                    || stripos($name, $catName) !== false
+                    || ($catIngredient !== '' && (stripos($catIngredient, $name) !== false || stripos($name, $catIngredient) !== false))
+                ) {
+                    $score = 0.90;
+                } else {
+                    similar_text(mb_strtolower($name), mb_strtolower($catName), $namePercent);
+                    $ingPercent = 0.0;
+                    if ($catIngredient !== '') {
+                        similar_text(mb_strtolower($name), mb_strtolower($catIngredient), $ingPercent);
+                    }
+                    $bestTextPercent = max($namePercent, $ingPercent);
+                    if ($bestTextPercent >= 70.0) {
+                        $score = $bestTextPercent / 100.0;
+                    }
                 }
 
-                if (stripos($cat->name, $name) !== false || stripos($name, $cat->name) !== false) {
-                    $matchedMed = $cat;
-                    $bestSimilarity = 0.9;
-                    break;
+                if ($score <= 0.0) {
+                    continue;
                 }
 
-                // فحص التشابه النصي
-                similar_text(strtolower($name), strtolower($cat->name), $percent);
-                if ($percent > 75 && ($percent / 100) > $bestSimilarity) {
-                    $bestSimilarity = $percent / 100;
-                    $matchedMed = $cat;
+                // تعزيز الأولوية عند تطابق الشكل الصيدلاني أو التركيز الدوائي مع المكتوب بالروشتة
+                $rankScore = $score;
+                if ($aiNormalizedForm !== null && $cat->dosage_form === $aiNormalizedForm) {
+                    $rankScore += 0.15;
+                }
+                if ($aiConcentration !== '' && $cat->concentration && stripos((string) $cat->concentration, preg_replace('/\s+/', '', $aiConcentration)) !== false) {
+                    $rankScore += 0.10;
+                }
+
+                $candidates[] = [
+                    'medicine' => $cat,
+                    'rank' => $rankScore,
+                ];
+            }
+
+            usort($candidates, fn (array $a, array $b) => $b['rank'] <=> $a['rank']);
+
+            /** @var Medicine|null $matchedMed */
+            $matchedMed = $candidates[0]['medicine'] ?? null;
+
+            // بناء قائمة الأصناف المطابقة فعلياً في الكتالوج بمختلف أشكالها الصيدلانية وتراكيزها
+            $variants = collect($candidates)
+                ->take(8)
+                ->map(function (array $entry) {
+                    /** @var Medicine $cat */
+                    $cat = $entry['medicine'];
+                    $formEnum = $cat->dosage_form instanceof DosageForm
+                        ? $cat->dosage_form
+                        : DosageForm::normalize($cat->dosage_form);
+
+                    return [
+                        'medicine_id' => $cat->id,
+                        'name' => $cat->name,
+                        'concentration' => $cat->concentration,
+                        'dosage_form' => $formEnum?->value ?? (string) $cat->dosage_form,
+                        'dosage_form_label' => $formEnum?->label() ?? (string) $cat->dosage_form,
+                        'official_max_price' => $cat->max_price !== null ? (float) $cat->max_price : null,
+                    ];
+                })
+                ->values()
+                ->toArray();
+
+            $resolvedFormEnum = $aiNormalizedForm ?? ($matchedMed?->dosage_form instanceof DosageForm ? $matchedMed->dosage_form : null);
+            $formConfidence = (float) ($med['form_confidence'] ?? ($resolvedFormEnum !== null ? 0.78 : 0.45));
+
+            // تجميع الأشكال الدوائية المتاحة فعلياً لهذا الدواء من الكتالوج (دون قصره على Tablet ثابت)
+            $catalogForms = collect($variants)
+                ->map(fn (array $v) => [
+                    'dosage_form' => $v['dosage_form'],
+                    'dosage_form_label' => $v['dosage_form_label'],
+                ])
+                ->unique('dosage_form')
+                ->values()
+                ->toArray();
+
+            // إذا كان الصنف غير حاسم أو يتوفر في الكتالوج شكل إضافي مختلف، نُظهر قائمة الأشكال الصيدلانية القياسية ليتمكن المستخدم من اختيار الشكل الصحيح
+            if (empty($catalogForms) || (count($catalogForms) === 1 && $formConfidence < 0.88)) {
+                $standardForms = [
+                    DosageForm::TABLET,
+                    DosageForm::CAPSULE,
+                    DosageForm::SYRUP,
+                    DosageForm::SUSPENSION,
+                    DosageForm::INJECTION,
+                    DosageForm::DROPS,
+                    DosageForm::CREAM,
+                    DosageForm::OINTMENT,
+                    DosageForm::INHALER,
+                    DosageForm::SUPPOSITORY,
+                    DosageForm::POWDER,
+                ];
+                $existingKeys = array_column($catalogForms, 'dosage_form');
+                foreach ($standardForms as $std) {
+                    if (! in_array($std->value, $existingKeys, true)) {
+                        $catalogForms[] = [
+                            'dosage_form' => $std->value,
+                            'dosage_form_label' => $std->label(),
+                        ];
+                    }
                 }
             }
+
+            $dosageFormValue = $resolvedFormEnum?->value ?? ($rawAiForm !== '' ? $rawAiForm : null);
+            $dosageFormLabel = $resolvedFormEnum?->label() ?? ($rawAiForm !== '' ? $rawAiForm : 'غير محدد — اختر الشكل الدوائي');
 
             $matched[] = [
                 'name' => $name,
                 'confidence' => (float) ($med['confidence'] ?? 0.85),
-                'concentration' => $med['concentration'] ?? null,
+                'concentration' => $med['concentration'] ?? $matchedMed?->concentration,
                 'concentration_confidence' => (float) ($med['concentration_confidence'] ?? 0.80),
-                'form' => $med['form'] ?? ($matchedMed ? $matchedMed->dosage_form?->value : 'Tablet'),
-                'form_confidence' => (float) ($med['form_confidence'] ?? 0.80),
+                'form' => $dosageFormLabel,
+                'dosage_form' => $dosageFormValue,
+                'dosage_form_label' => $dosageFormLabel,
+                'form_confidence' => $formConfidence,
                 'quantity' => (int) ($med['quantity'] ?? 1),
                 'quantity_confidence' => (float) ($med['quantity_confidence'] ?? 0.80),
                 'dosage_instructions' => $med['dosage_instructions'] ?? 'حسب إرشادات الطبيب المحددة بالوصفة',
                 'dosage_confidence' => (float) ($med['dosage_confidence'] ?? 0.75),
                 'matched_medicine_id' => $matchedMed?->id,
                 'official_max_price' => $matchedMed?->max_price ? (float) $matchedMed->max_price : null,
+                'available_variants' => $variants,
+                'available_forms' => $catalogForms,
             ];
         }
 

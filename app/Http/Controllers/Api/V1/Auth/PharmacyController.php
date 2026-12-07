@@ -76,6 +76,12 @@ class PharmacyController extends Controller
             ]);
         }
 
+        if ($pharmacy->status === PharmacyStatus::Rejected) {
+            throw ValidationException::withMessages([
+                'phone' => ['تم رفض ترخيص الصيدلية: ' . ($pharmacy->rejection_reason ?: 'يرجى مراجعة إدارة المنصة.')],
+            ]);
+        }
+
         $token = $pharmacy->createToken('pharmacy-token')->plainTextToken;
 
         return ApiResponse::success([
@@ -129,12 +135,8 @@ class PharmacyController extends Controller
             // Prepare response payload
             $data = [
                 'message' => $result['message'],
+                'is_new' => (bool) ($result['is_new'] ?? false),
             ];
-
-            // If the phone is verified and it's a new pharmacy, we indicate that the user can proceed to register.
-            if (isset($result['is_new']) && $result['is_new']) {
-                $data['is_new'] = true;
-            }
 
             // If the pharmacy exists (existing user), we return the pharmacy resource.
             if (isset($result['pharmacy'])) {

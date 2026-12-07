@@ -65,6 +65,7 @@ class TaskExecutionService
             $employee->update(['is_available' => false]);
 
             // Update order status
+            $previousOrderStatus = $order->status?->value;
             $order->status = OrderStatus::Processing;
             $order->delivery_otp = $otp;
             $order->save();
@@ -75,7 +76,11 @@ class TaskExecutionService
             // Audit assignment
             \App\Models\OrderAudit::create([
                 'order_id' => $order->id,
+                'user_id' => auth()->id(),
+                'actor_role' => 'dispatcher',
                 'action' => 'delivery_task_assigned',
+                'from_status' => $previousOrderStatus,
+                'to_status' => OrderStatus::Processing->value,
                 'description' => "تم إسناد مهمة التوصيل للسائق: {$employee->name}",
                 'changes' => [
                     'task_id' => $deliveryTask->id,
@@ -131,8 +136,17 @@ class TaskExecutionService
 
             $order = $deliveryTask->order;
             if ($order) {
+                $pharmacyIds = $deliveryTask->pickups()->pluck('pharmacy_id')->filter()->unique();
+                if ($pharmacyIds->isNotEmpty()) {
+                    $order->orderItems()
+                        ->whereIn('pharmacy_id', $pharmacyIds)
+                        ->whereIn('item_status', ['pending', 'reserved', 'confirmed', 'preparing'])
+                        ->update(['item_status' => 'picked_up']);
+                }
+
                 $order->update([
                     'status' => OrderStatus::OutForDelivery,
+                    'picked_up_at' => $order->picked_up_at ?? now(),
                 ]);
             }
 
@@ -215,9 +229,6 @@ class TaskExecutionService
 
         // 2. Create pickup stop records for each distinct pharmacy
         $pharmacyIds = $orderItems->pluck('pharmacy_id')->filter()->unique()->values();
-        if ($pharmacyIds->isEmpty() && $order->pharmacy_id) {
-            $pharmacyIds = collect([(int) $order->pharmacy_id]);
-        }
 
         $sequence = 1;
         $pickupLocations = [];
@@ -235,7 +246,7 @@ class TaskExecutionService
             if ($pharmacy) {
                 $pickupLocations[] = [
                     'pharmacy_id' => $pharmacy->id,
-                    'pharmacy_name' => $pharmacy->pharmacy_name ?? $pharmacy->name,
+                    'pharmacy_name' => $pharmacy->name,
                     'latitude' => $pharmacy->latitude,
                     'longitude' => $pharmacy->longitude,
                 ];

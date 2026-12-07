@@ -40,6 +40,12 @@ class ReadPrescriptionAnalyzeAction
 
         // 2. التحليل البصري الذكي الحقيقي من ملف الصورة الفعلي
         $analysis = $this->visionService->analyzePrescription($fullPath);
+        if (! ($analysis['success'] ?? false)) {
+            throw ValidationException::withMessages([
+                'prescription' => [$analysis['note'] ?? 'تعذر تحليل الوصفة الطبية حالياً عبر الذكاء الاصطناعي، يرجى المحاولة لاحقاً.'],
+            ]);
+        }
+
         $medications = $analysis['medications'] ?? [];
         $detectedCount = count($medications);
 

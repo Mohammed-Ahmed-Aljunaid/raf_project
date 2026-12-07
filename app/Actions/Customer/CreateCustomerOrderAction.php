@@ -77,8 +77,8 @@ class CreateCustomerOrderAction
                 ]);
             }
 
-            // 4. إنشاء سجل الطلب عبر علاقة العميل مباشرة
-            $orderNumber = 'ORD-'.now()->timestamp.'-'.rand(1000, 9999);
+            // 4. إنشاء سجل الطلب عبر علاقة العميل مباشرة برقم تسلسلي موحد
+            $orderNumber = Order::generateNextOrderNumber();
 
             $order = $user->orders()->create([
                 'prescription_id' => $prescriptionIds[0] ?? null,
@@ -122,11 +122,13 @@ class CreateCustomerOrderAction
             if (! empty($prescriptionIds)) {
                 $order->prescriptions()->sync($prescriptionIds);
 
-                // Update prescription statuses
-                Prescription::whereIn('id', $prescriptionIds)->update([
-                    'status' => PrescriptionStatus::Confirmed->value,
-                    'confirmed_at' => now(),
-                ]);
+                // Transition only reviewed/ready prescriptions to Confirmed; keep freshly uploaded prescriptions as Uploaded
+                Prescription::whereIn('id', $prescriptionIds)
+                    ->whereIn('status', [PrescriptionStatus::Ready->value, PrescriptionStatus::NeedsReview->value])
+                    ->update([
+                        'status' => PrescriptionStatus::Confirmed->value,
+                        'confirmed_at' => now(),
+                    ]);
             }
 
             // Create Order Items if provided

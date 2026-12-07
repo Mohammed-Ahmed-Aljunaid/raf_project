@@ -55,6 +55,8 @@ class ConfirmDeliveryToCustomerAction
                 'delivered_at' => $now,
             ]);
 
+            $previousStatus = $order->status?->value;
+
             // Mark order as delivered
             $order->update([
                 'status' => OrderStatus::Delivered,
@@ -77,9 +79,13 @@ class ConfirmDeliveryToCustomerAction
             // Create Order Audit
             \App\Models\OrderAudit::create([
                 'order_id' => $order->id,
+                'user_id' => $task->deliveryEmployee?->user_id,
+                'actor_role' => 'driver',
                 'action' => 'order_delivered_to_customer',
+                'from_status' => $previousStatus,
+                'to_status' => OrderStatus::Delivered->value,
                 'description' => 'تم تسليم الطلب للعميل بنجاح بعد التحقق من رمز التسليم (OTP).',
-                'metadata' => [
+                'changes' => [
                     'task_id' => $task->id,
                     'delivery_employee_id' => $task->delivery_employee_id,
                     'delivered_at' => $now->toIso8601String(),

@@ -12,6 +12,7 @@ use App\Models\Complaint;
 use App\Models\DeliveryTask;
 use App\Models\Order;
 use App\Models\Pharmacy;
+use Carbon\Carbon;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
@@ -73,12 +74,14 @@ class StatsOverviewWidget extends BaseWidget
             ])
             ->sum('total_amount');
 
+        [$dailyActiveChart, $dailySalesChart] = $this->getLast7DaysChartMetrics();
+
         return [
             Stat::make('الطلبات الجارية والنشطة', (string) $activeOrdersCount)
                 ->description('طلبات قيد التجهيز والتوصيل اللحظي')
                 ->descriptionIcon('heroicon-m-shopping-bag')
                 ->color('primary')
-                ->chart([3, 5, 7, 4, 6, 8, $activeOrdersCount]),
+                ->chart($dailyActiveChart),
 
             Stat::make('طلبات تحتاج إعادة توفير', (string) $needsRestockingCount)
                 ->description($needsRestockingCount > 0 ? 'تتطلب تدخلاً فورياً من موظف العمليات' : 'لا يوجد عجز بالمخزون حالياً')
@@ -104,7 +107,54 @@ class StatsOverviewWidget extends BaseWidget
                 ->description('قيمة الطلبات المستلمة بنجاح')
                 ->descriptionIcon('heroicon-m-banknotes')
                 ->color('success')
-                ->chart([1000, 2500, 4200, 6800, (int) $completedSalesTotal]),
+                ->chart($dailySalesChart),
         ];
+    }
+
+    /**
+     * استخراج بيانات الرسم البياني الحقيقية لآخر 7 أيام من قاعدة البيانات دون أي أرقام وهمية.
+     *
+     * @return array{0: array<int, int>, 1: array<int, int>}
+     */
+    protected function getLast7DaysChartMetrics(): array
+    {
+        $days = collect(range(6, 0))->map(fn (int $daysAgo) => Carbon::today()->subDays($daysAgo));
+        $startDate = $days->first()->copy()->startOfDay();
+
+        $orders = Order::query()
+            ->where('created_at', '>=', $startDate)
+            ->get(['status', 'total_amount', 'created_at']);
+
+        $activeStatuses = [
+            OrderStatus::Pending,
+            OrderStatus::Confirmed,
+            OrderStatus::Processing,
+            OrderStatus::OutForDelivery,
+        ];
+
+        $completedStatuses = [
+            OrderStatus::Delivered,
+            OrderStatus::Completed,
+        ];
+
+        $dailyActive = $days->map(function (Carbon $day) use ($orders, $activeStatuses): int {
+            $dateStr = $day->toDateString();
+
+            return $orders->filter(
+                fn (Order $order): bool => $order->created_at?->toDateString() === $dateStr
+                    && in_array($order->status, $activeStatuses, true)
+            )->count();
+        })->values()->all();
+
+        $dailySales = $days->map(function (Carbon $day) use ($orders, $completedStatuses): int {
+            $dateStr = $day->toDateString();
+
+            return (int) round((float) $orders->filter(
+                fn (Order $order): bool => $order->created_at?->toDateString() === $dateStr
+                    && in_array($order->status, $completedStatuses, true)
+            )->sum('total_amount'));
+        })->values()->all();
+
+        return [$dailyActive, $dailySales];
     }
 }

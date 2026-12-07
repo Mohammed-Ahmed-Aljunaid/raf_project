@@ -20,6 +20,15 @@ class Pharmacy extends Authenticatable
     protected string $guard_name = 'web';
 
     /**
+     * Default model attributes matching database column defaults.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'order_acceptance' => true,
+    ];
+
+    /**
      * The attributes that are mass assignable.
      */
     protected $fillable = [
@@ -96,6 +105,11 @@ class Pharmacy extends Authenticatable
     public function isUnderReview(): bool
     {
         return $this->status === PharmacyStatus::UnderReview;
+    }
+
+    public function isAcceptingOrders(): bool
+    {
+        return (bool) ($this->order_acceptance ?? true);
     }
 
     public function hasInsuranceNetwork(string $network): bool

@@ -6,6 +6,7 @@ namespace App\Http\Requests\Customer;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * رفع وصفة طبية جديدة.
@@ -30,6 +31,11 @@ class UploadPrescriptionRequest extends FormRequest
     {
         return [
             'image' => ['required', 'image', 'max:10240'], // 10MB max
+            'address_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('customer_addresses', 'id')->where(fn ($q) => $q->where('user_id', $this->user()?->id)),
+            ],
             'patient_name' => ['nullable', 'string', 'max:255'],
             'phone_number' => ['nullable', 'string', 'max:20'],
             'notes' => ['nullable', 'string'],

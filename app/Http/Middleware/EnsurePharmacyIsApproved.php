@@ -25,16 +25,22 @@ class EnsurePharmacyIsApproved
     {
         $pharmacy = $request->user();
 
-        if ($pharmacy instanceof Pharmacy) {
-            if ($pharmacy->status !== PharmacyStatus::Approved) {
-                return ApiResponse::error(
-                    'حساب الصيدلية قيد المراجعة والتدقيق الإداري. لا يمكنك استقبال الطلبات أو تقديم عروض الأسعار حتى يتم اعتماد وترخيص صيدليتك من قبل الإدارة.',
-                    [
-                        'verification_status' => $pharmacy->status instanceof PharmacyStatus ? $pharmacy->status->value : (string) $pharmacy->status,
-                    ],
-                    403
-                );
-            }
+        if (! $pharmacy instanceof Pharmacy) {
+            return ApiResponse::error(
+                'هذا المسار مخصص لحسابات الصيدليات فقط.',
+                [],
+                403
+            );
+        }
+
+        if ($pharmacy->status !== PharmacyStatus::Approved) {
+            return ApiResponse::error(
+                'حساب الصيدلية قيد المراجعة والتدقيق الإداري. لا يمكنك استقبال الطلبات أو تقديم عروض الأسعار حتى يتم اعتماد وترخيص صيدليتك من قبل الإدارة.',
+                [
+                    'verification_status' => $pharmacy->status instanceof PharmacyStatus ? $pharmacy->status->value : (string) $pharmacy->status,
+                ],
+                403
+            );
         }
 
         return $next($request);
